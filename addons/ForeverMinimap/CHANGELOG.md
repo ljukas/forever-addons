@@ -3,14 +3,13 @@
 ## Unreleased
 
 - Now grouped under "Forever Enhanced Addons" in the AddOns list.
-- Herbs and ore that Find Herbs and Find Minerals show on the minimap get their tracking
-  icon in the minimap's gold ring, instead of a plain yellow dot. The icons stay on their
-  nodes as you move and turn.
+- Herbs and ore that Find Herbs and Find Minerals show on the minimap get an icon in the
+  minimap's gold tracking ring instead of a plain yellow dot: the icon of what the node gives,
+  so a Copper Vein shows Copper Ore, a Tin Vein Tin Ore and Peacebloom Peacebloom. The icons
+  stay on their nodes as you move and turn.
 - A node's icon disappears once you've looted it.
-- Poor Copper Veins get the ore icon too.
+- Poor Copper Veins get an icon too.
 - Nodes in caves get a dimmed icon.
-- Each node shows the icon of what it gives, so a Copper Vein shows Copper Ore, a Tin Vein
-  Tin Ore and Peacebloom Peacebloom, instead of one ore or herb icon for all of them.
 - The icons grow and shrink with the minimap's Icon Scale in Edit Mode, like the game's own
   minimap icons. Turn them on or off under Options → AddOns → ForeverMinimap.
 - Other addons' minimap buttons are gathered behind one button on the minimap's edge. Click it

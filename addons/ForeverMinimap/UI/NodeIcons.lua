@@ -164,6 +164,9 @@ local function Draw()
 			local icon = icons[shown]
 			if not icon then
 				icon = CreateFrame("Frame", nil, container, "ForeverMinimapNodeIconTemplate") --[[@as ForeverMinimapNodeIconMixin]]
+				-- A frame level of its own: icons on one level draw layer by layer across all of
+				-- them, so where two overlap, one's ring would cut into the other's icon.
+				icon:SetFrameLevel(container:GetFrameLevel() + shown)
 				icons[shown] = icon
 			end
 			icon:SetNode(marker.node, marker.gray, size)

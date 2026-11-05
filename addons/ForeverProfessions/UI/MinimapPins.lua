@@ -50,6 +50,9 @@ local function Draw(mapID, px, py, facing, radius)
 	local sin, cos = math.sin(facing), math.cos(facing)
 
 	generation = generation + 1
+	-- Each pin on a frame level of its own, so overlapping pins stack instead of one's ring
+	-- cutting into the other's icon (see UI/WorldMapProvider.lua).
+	local level = container:GetFrameLevel()
 	ns.Layers.ForEachShownNode(mapID, function(layer, name, index, x, y, count)
 		-- Yards east and north of the player. Map y grows southwards.
 		local dx = (x - px) * width
@@ -68,6 +71,8 @@ local function Draw(mapID, px, py, facing, radius)
 		end
 		pin:SetNode(layer, name, count)
 		pin.generation = generation
+		level = level + 1
+		pin:SetFrameLevel(level)
 
 		-- SetPoint offsets are in the pin's own (scaled) units.
 		local offsetX = (dx * cos + dy * sin) * pixelsPerYard / PIN_SCALE

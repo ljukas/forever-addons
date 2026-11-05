@@ -78,10 +78,10 @@ function ForeverProfessionsWorldPinMixin:OnLoad()
 	self:SetScalingLimits(1, 0.5, 0.75)
 end
 
--- Arguments after the template name in AcquirePin.
-function ForeverProfessionsWorldPinMixin:OnAcquired(layer, nodeName, timesGathered)
-	-- Alongside archaeology dig sites, below quests, POIs and vignettes.
-	self:UseFrameLevelType("PIN_FRAME_LEVEL_DIG_SITE")
+-- Arguments after the template name in AcquirePin. The frame level type and this pin's index in
+-- it come from UI/WorldMapProvider.lua; the canvas applies them when the pin is positioned.
+function ForeverProfessionsWorldPinMixin:OnAcquired(layer, nodeName, timesGathered, frameLevelType, frameLevelIndex)
+	self:UseFrameLevelType(frameLevelType, frameLevelIndex)
 	self:SetNode(layer, nodeName, timesGathered)
 end
 

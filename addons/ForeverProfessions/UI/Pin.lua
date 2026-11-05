@@ -21,7 +21,9 @@ local function SetIcon(texture, layer, nodeName)
 		texture:SetTexCoord(ITEM_CROP, 1 - ITEM_CROP, ITEM_CROP, 1 - ITEM_CROP)
 	else
 		ns.dev:LogOnce("icon " .. nodeName, "ICON", "no item icon for", nodeName, "using", layer.atlas)
-		texture:SetAtlas(layer.atlas)
+		-- Without resetTexCoords the atlas would keep an earlier item icon's crop (as Blizzard notes in
+		-- SetItemButtonTexture_Base).
+		texture:SetAtlas(layer.atlas, false, nil, true)
 	end
 end
 

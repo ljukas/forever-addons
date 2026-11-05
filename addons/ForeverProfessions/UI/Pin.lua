@@ -8,10 +8,31 @@ local ADDON_NAME, ns = ...
 ---@field timesGathered number
 ForeverProfessionsPinMixin = {}
 
+-- Item icons have a dark border baked into their edges: trimmed off, as Blizzard's item buttons do.
+local ITEM_CROP = 0.08
+
+-- The icon of the item the node gives (Data/GatherNodes.lua), or the layer's tracking atlas
+-- when the node isn't listed or the client has no icon for its item.
+local function SetIcon(texture, layer, nodeName)
+	local node = ns.GatherNodes[nodeName]
+	local icon = node and C_Item.GetItemIconByID(node.item)
+	if icon then
+		texture:SetTexture(icon)
+		texture:SetTexCoord(ITEM_CROP, 1 - ITEM_CROP, ITEM_CROP, 1 - ITEM_CROP)
+	else
+		ns.dev:LogOnce("icon " .. nodeName, "ICON", "no item icon for", nodeName, "using", layer.atlas)
+		texture:SetAtlas(layer.atlas)
+	end
+end
+
+-- Pins are pooled and minimap pins are set again on every update, so the icon is only looked
+-- up when the node changes.
 function ForeverProfessionsPinMixin:SetNode(layer, nodeName, timesGathered)
+	if self.nodeName ~= nodeName then
+		SetIcon(self.Icon, layer, nodeName)
+	end
 	self.nodeName = nodeName
 	self.timesGathered = timesGathered
-	self.Icon:SetAtlas(layer.atlas)
 	self:RefreshSkillState()
 end
 

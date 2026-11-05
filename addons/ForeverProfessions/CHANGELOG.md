@@ -6,8 +6,8 @@
 - Remembers every herb and mineral node you gather, shared across your characters, and
   counts how many times each one has been gathered.
 - Shows known nodes on the world map and the minimap in Blizzard's gold tracking ring, with
-  the icon of what each node gives: a Copper Vein shows Copper Ore, a Tin Vein Tin Ore and
-  Peacebloom Peacebloom.
+  the icon of what each node gives, such as Copper Ore on a Copper Vein or Tin Ore on a Tin
+  Vein.
 - Remembers Poor Copper Veins too.
 - Nodes your current character can't gather yet get a red ring. Hovering a node shows the
   skill it requires, your current skill and how often it has been gathered.

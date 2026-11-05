@@ -5,8 +5,8 @@
 	<!-- An icon on a minimap tracking dot, laid out like Blizzard's tracking button
 	     (Blizzard_WorldMapTemplates.xml): the dark minimap background disc, the icon of the item
 	     the node gives (or its herb or ore tracking atlas) made round with the mask Blizzard uses
-	     on round icons (Blizzard_PVPUI.xml), and the gold tracking ring. The frame takes no mouse, so hovering still reaches the
-	     minimap. Sizes are set in Lua. -->
+	     on round icons (Blizzard_PVPUI.xml), and the gold tracking ring. The frame takes no mouse,
+	     so hovering still reaches the minimap. Sizes are set in Lua. -->
 	<Frame name="ForeverMinimapNodeIconTemplate" mixin="ForeverMinimapNodeIconMixin" virtual="true">
 		<Size x="9" y="9"/>
 		<Layers>

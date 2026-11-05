@@ -3,10 +3,14 @@ local ADDON_NAME, ns = ...
 -- Draws an icon on each marker (Markers.lua), every frame, from the player's current position
 -- and facing, so the icons move with the minimap exactly; scans only add and drop markers.
 
+-- A node shows the icon of the item it gives (Data/Nodes.lua), or its kind's tracking atlas when
+-- the client has no icon for that item.
 local ATLASES = {
 	herb = "professions_tracking_herb",
 	ore = "professions_tracking_ore",
 }
+-- Item icons have a dark border baked into their edges: trimmed off, as Blizzard's item buttons do.
+local ITEM_CROP = 0.08
 
 -- The ring is about 2.5 times the icon, and its hole sits up and to the left of the texture's
 -- middle: Blizzard centers this ring at (+12, -13) from the icon for a 64 px ring
@@ -32,7 +36,7 @@ local BASE_SIZE = 9
 ---@field Background Texture
 ---@field Icon Texture
 ---@field Ring Texture
----@field kind string?
+---@field node table?
 ---@field gray boolean?
 ---@field size number?
 ForeverMinimapNodeIconMixin = {}
@@ -43,10 +47,22 @@ local function Round(value)
 	return math.floor(value + 0.5)
 end
 
-function ForeverMinimapNodeIconMixin:SetNode(kind, gray, size)
-	if self.kind ~= kind then
-		self.kind = kind
-		self.Icon:SetAtlas(ATLASES[kind])
+local function SetIcon(texture, node)
+	local icon = C_Item.GetItemIconByID(node.item)
+	if icon then
+		texture:SetTexture(icon)
+		texture:SetTexCoord(ITEM_CROP, 1 - ITEM_CROP, ITEM_CROP, 1 - ITEM_CROP)
+	else
+		ns.dev:LogOnce("icon " .. node.item, "ICON", "no icon for item", node.item, "using", node.kind)
+		texture:SetAtlas(ATLASES[node.kind])
+	end
+end
+
+-- node is an entry of ns.Nodes.
+function ForeverMinimapNodeIconMixin:SetNode(node, gray, size)
+	if self.node ~= node then
+		self.node = node
+		SetIcon(self.Icon, node)
 	end
 	if self.size ~= size then
 		self.size = size
@@ -145,7 +161,7 @@ local function Draw()
 				icon = CreateFrame("Frame", nil, container, "ForeverMinimapNodeIconTemplate") --[[@as ForeverMinimapNodeIconMixin]]
 				icons[shown] = icon
 			end
-			icon:SetNode(marker.kind, marker.gray, size)
+			icon:SetNode(marker.node, marker.gray, size)
 			icon:SetPoint("CENTER", Minimap, "CENTER", ox, oy)
 			icon:SetAlpha(distance < OVER_PLAYER * size and OVER_PLAYER_ALPHA or 1)
 			icon:Show()

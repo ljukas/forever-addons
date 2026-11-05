@@ -9,6 +9,8 @@
 - A node's icon disappears once you've looted it.
 - Poor Copper Veins get the ore icon too.
 - Nodes in caves get a dimmed icon.
+- Each node shows the icon of what it gives, so a Copper Vein shows Copper Ore, a Tin Vein
+  Tin Ore and Peacebloom Peacebloom, instead of one ore or herb icon for all of them.
 - The icons grow and shrink with the minimap's Icon Scale in Edit Mode, like the game's own
   minimap icons. Turn them on or off under Options → AddOns → ForeverMinimap.
 - Other addons' minimap buttons are gathered behind one button on the minimap's edge. Click it

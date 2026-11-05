@@ -318,14 +318,14 @@ local function Settle()
 			local gray = (grays[i] or 0) * 2 > (totals[i] or 0)
 			if sweep.mapID then
 				table.insert(markers, {
-					kind = ns.Nodes[name],
+					node = ns.Nodes[name],
 					gray = gray,
 					mapID = sweep.mapID,
 					mapX = dot.x / sweep.width,
 					mapY = dot.y / sweep.height,
 				})
 			else
-				table.insert(markers, { kind = ns.Nodes[name], gray = gray, ox = dot.x, oy = dot.y })
+				table.insert(markers, { node = ns.Nodes[name], gray = gray, ox = dot.x, oy = dot.y })
 			end
 		end
 	end

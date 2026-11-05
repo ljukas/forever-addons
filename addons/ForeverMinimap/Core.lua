@@ -5,7 +5,7 @@ local ADDON_NAME, ns = ...
 -- call on it does nothing. ns.log(TAG, ...) logs a line tagged TAG, by file:
 --   LOADED                   Core.lua
 --   SCAN DOT LINE MISS LOOT  Scanner.lua
---   SCALE                    UI/NodeIcons.lua
+--   SCALE ICON               UI/NodeIcons.lua
 --   BAG                      UI/BagButton.lua, ButtonBag.lua
 local function Nop() end
 

@@ -8,7 +8,8 @@ local ADDON_NAME, ns = ...
 ---@field timesGathered number
 ForeverProfessionsPinMixin = {}
 
--- Item icons have a dark border baked into their edges: trimmed off, as Blizzard's item buttons do.
+-- Item icons have a dark border baked into their edges, trimmed off so it doesn't show as a rim
+-- inside the round mask (Blizzard crops by 1/16 to 5/64 in places, e.g. Blizzard_AutoQuestPopUpTracker).
 local ITEM_CROP = 0.08
 
 -- The icon of the item the node gives (Data/GatherNodes.lua), or the layer's tracking atlas
@@ -20,7 +21,10 @@ local function SetIcon(texture, layer, nodeName)
 		texture:SetTexture(icon)
 		texture:SetTexCoord(ITEM_CROP, 1 - ITEM_CROP, ITEM_CROP, 1 - ITEM_CROP)
 	else
-		ns.dev:LogOnce("icon " .. nodeName, "ICON", "no item icon for", nodeName, "using", layer.atlas)
+		if ns.dev.enabled then
+			local why = node and "no icon for item " .. node.item or "not in GatherNodes"
+			ns.dev:LogOnce("icon " .. nodeName, "ICON", nodeName, why, "using", layer.atlas)
+		end
 		-- Without resetTexCoords the atlas would keep an earlier item icon's crop (as Blizzard notes in
 		-- SetItemButtonTexture_Base).
 		texture:SetAtlas(layer.atlas, false, nil, true)

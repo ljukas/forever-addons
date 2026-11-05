@@ -9,7 +9,8 @@ local ATLASES = {
 	herb = "professions_tracking_herb",
 	ore = "professions_tracking_ore",
 }
--- Item icons have a dark border baked into their edges: trimmed off, as Blizzard's item buttons do.
+-- Item icons have a dark border baked into their edges, trimmed off so it doesn't show as a rim
+-- inside the round mask (Blizzard crops by 1/16 to 5/64 in places, e.g. Blizzard_AutoQuestPopUpTracker).
 local ITEM_CROP = 0.08
 
 -- The ring is about 2.5 times the icon, and its hole sits up and to the left of the texture's
@@ -53,7 +54,9 @@ local function SetIcon(texture, node)
 		texture:SetTexture(icon)
 		texture:SetTexCoord(ITEM_CROP, 1 - ITEM_CROP, ITEM_CROP, 1 - ITEM_CROP)
 	else
-		ns.dev:LogOnce("icon " .. node.item, "ICON", "no icon for item", node.item, "using", node.kind)
+		if ns.dev.enabled then
+			ns.dev:LogOnce("icon " .. node.item, "ICON", "no icon for item", node.item, "using", node.kind)
+		end
 		-- Without resetTexCoords the atlas would keep an earlier item icon's crop (as Blizzard notes in
 		-- SetItemButtonTexture_Base).
 		texture:SetAtlas(ATLASES[node.kind], false, nil, true)

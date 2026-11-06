@@ -32,6 +32,8 @@ local CAVE_SHADE = 0.6
 -- Icon size in minimap pixels at an icon scale of 100%: an estimate until launch, small enough
 -- to leave the game's up and down arrows visible.
 local BASE_SIZE = 9
+-- Frame levels kept free under the icons for other addons' marks on the minimap.
+local LEVEL_ABOVE_MARKS = 100
 
 ---@class ForeverMinimapNodeIconMixin : Frame
 ---@field Background Texture
@@ -165,8 +167,10 @@ local function Draw()
 			if not icon then
 				icon = CreateFrame("Frame", nil, container, "ForeverMinimapNodeIconTemplate") --[[@as ForeverMinimapNodeIconMixin]]
 				-- A frame level of its own: icons on one level draw layer by layer across all of
-				-- them, so where two overlap, one's ring would cut into the other's icon.
-				icon:SetFrameLevel(container:GetFrameLevel() + shown)
+				-- them, so where two overlap, one's ring would cut into the other's icon. They
+				-- start well above the minimap so they stay in front of other addons' marks there
+				-- (ForeverProfessions draws faint pins for nodes gathered before).
+				icon:SetFrameLevel(container:GetFrameLevel() + LEVEL_ABOVE_MARKS + shown)
 				icons[shown] = icon
 			end
 			icon:SetNode(marker.node, marker.gray, size)

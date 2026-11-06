@@ -5,10 +5,11 @@ local ADDON_NAME, ns = ...
 -- minimap uses (Blizzard_HybridMinimap.lua: UpdateZoom).
 
 local UPDATE_INTERVAL = 0.1
--- The pin template is 32px; minimap pins are drawn at half size.
-local PIN_SCALE = 0.5
+-- The pin template is 32px; minimap pins are drawn smaller than ForeverMinimap's live tracking
+-- icons, so a node gathered before reads as a faint mark behind them (UI/Pin.lua).
+local PIN_SCALE = 0.35
 -- Keeps whole pins inside the round minimap.
-local PIN_RADIUS_PIXELS = 8
+local PIN_RADIUS_PIXELS = 6
 
 local container = CreateFrame("Frame", nil, Minimap)
 container:SetAllPoints()

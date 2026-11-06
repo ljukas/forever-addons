@@ -51,6 +51,7 @@ files["addons/ForeverProfessions/**"].globals = {
 	"ForeverProfessionsDB",
 	"ForeverProfessionsPinMixin",
 	"ForeverProfessionsWorldPinMixin",
+	"ForeverProfessionsMinimapPinMixin",
 	"ForeverProfessionsWorldMapToggleMixin",
 }
 

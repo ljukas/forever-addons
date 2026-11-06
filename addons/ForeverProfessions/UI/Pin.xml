@@ -53,8 +53,9 @@
 	<!-- World map pins get their mouse scripts from the map canvas (AcquirePin). -->
 	<Frame name="ForeverProfessionsWorldPinTemplate" inherits="ForeverProfessionsPinTemplate" mixin="ForeverProfessionsWorldPinMixin" hidden="true" virtual="true"/>
 
-	<Frame name="ForeverProfessionsMinimapPinTemplate" inherits="ForeverProfessionsPinTemplate" virtual="true">
+	<Frame name="ForeverProfessionsMinimapPinTemplate" inherits="ForeverProfessionsPinTemplate" mixin="ForeverProfessionsMinimapPinMixin" virtual="true">
 		<Scripts>
+			<OnLoad method="OnLoad"/>
 			<OnEnter method="OnMouseEnter"/>
 			<OnLeave method="OnMouseLeave"/>
 		</Scripts>

@@ -71,6 +71,24 @@ function ForeverProfessionsPinMixin:HideOwnedTooltip()
 	end
 end
 
+-- On the minimap a pin marks a node gathered before, which may not be there now, so it must
+-- not pass for one the minimap's tracking shows: a gray, see-through ghost of the world map pin
+-- (drawn smaller by UI/MinimapPins.lua). Its ring still turns red when the skill is too low.
+local MINIMAP_ALPHA = 0.55
+
+---@class ForeverProfessionsMinimapPinMixin : ForeverProfessionsPinMixin
+ForeverProfessionsMinimapPinMixin = CreateFromMixins(ForeverProfessionsPinMixin)
+
+function ForeverProfessionsMinimapPinMixin:OnLoad()
+	self:SetAlpha(MINIMAP_ALPHA)
+end
+
+function ForeverProfessionsMinimapPinMixin:RefreshSkillState()
+	ForeverProfessionsPinMixin.RefreshSkillState(self)
+	self.Icon:SetDesaturated(true)
+	self.Border:SetDesaturated(true)
+end
+
 ---@class ForeverProfessionsWorldPinMixin : ForeverProfessionsPinMixin, MapCanvasPinMixin
 ForeverProfessionsWorldPinMixin = CreateFromMixins(MapCanvasPinMixin, ForeverProfessionsPinMixin)
 

@@ -21,6 +21,7 @@ local _, ns = ...
 --   lfg completed   LFG_COMPLETION_REWARD
 --   world     PLAYER_ENTERING_WORLD's flags and GetInstanceInfo()
 --   guid      whether a creature's GUID is readable, per unit token and situation
+--   copy      whether the instance copy number in creature GUIDs is stable within one dungeon visit
 --   system    system messages mentioning a reset, when readable
 --   death     PLAYER_DEAD / PLAYER_UNGHOST with the dead, ghost and instance state
 if not ns.dev.enabled then
@@ -81,6 +82,74 @@ local function Rest()
 		ForeverDev.Describe(ok, factor)
 end
 
+-- copy: since Forever 1.60.1 the client obfuscates the server and spawn IDs (and the realm) in
+-- creature GUIDs. Does the zoneUID field Logic/RunRules.lua reads as the instance copy still hold
+-- one value for every creature of one dungeon visit, and the same value when the same copy is
+-- entered again? Per visit: the first creature GUID in full, each further distinct zoneUID (and
+-- server field) with its GUID, and on leaving a summary with every distinct zoneUID seen.
+local visit -- { instance, guids = count, zones = { zoneUID = count }, servers = { field = true } }
+
+local function CountKeys(set)
+	local count = 0
+	for _ in pairs(set) do
+		count = count + 1
+	end
+	return count
+end
+
+local function EndVisit()
+	if not visit then
+		return
+	end
+	local zones = {}
+	for zone, count in pairs(visit.zones) do
+		table.insert(zones, zone .. "x" .. count)
+	end
+	table.sort(zones)
+	Log(
+		"copy",
+		"summary",
+		visit.instance,
+		"guids",
+		visit.guids,
+		"zoneUIDs",
+		CountKeys(visit.zones),
+		"servers",
+		CountKeys(visit.servers),
+		table.concat(zones, " ")
+	)
+	visit = nil
+end
+
+local function StartVisit(isLogin, isReload)
+	EndVisit()
+	local name, instanceType, _, _, _, _, _, instanceID = GetInstanceInfo()
+	if instanceType ~= "party" then
+		return
+	end
+	visit = { instance = tostring(name) .. " " .. tostring(instanceID), guids = 0, zones = {}, servers = {} }
+	Log("copy", "visit", visit.instance, "login", isLogin, "reload", isReload)
+end
+
+local function NoteCopy(source, guid)
+	if not visit or issecretvalue(guid) or not guid then
+		return
+	end
+	local kind, _, server, _, zoneUID = strsplit("-", guid)
+	if kind ~= "Creature" and kind ~= "Vehicle" then
+		return
+	end
+	visit.guids = visit.guids + 1
+	local newZone, newServer = not visit.zones[zoneUID], not visit.servers[server]
+	visit.zones[zoneUID] = (visit.zones[zoneUID] or 0) + 1
+	visit.servers[server] = true
+	if visit.guids == 1 then
+		Log("copy", "first", source, ForeverDev.Situation(), "zoneUID", zoneUID, "guid", guid)
+	elseif (newZone or newServer) and Few("copy varies") then
+		Log("copy", "varies", source, "zoneUID", zoneUID, "new", newZone, "server new", newServer, "guid", guid)
+	end
+end
+
 local function LogGUID(source, unit)
 	local exists = UnitExists(unit)
 	if issecretvalue(exists) or not exists then
@@ -93,6 +162,7 @@ local function LogGUID(source, unit)
 	local situation = ForeverDev.Situation(unit)
 	local guid = UnitGUID(unit)
 	local secret = issecretvalue(guid)
+	NoteCopy(source, guid)
 	-- One line per source, situation and outcome: nameplates would flood the log otherwise.
 	ns.dev:LogOnce(
 		"guid " .. source .. " " .. situation .. " " .. tostring(secret),
@@ -434,6 +504,7 @@ local handlers = {
 	end,
 	PLAYER_ENTERING_WORLD = function(isLogin, isReload)
 		Log("world", "login", isLogin, "reload", isReload, "instance", GetInstanceInfo())
+		StartVisit(isLogin, isReload)
 		LogPlace("PLAYER_ENTERING_WORLD")
 		LogBosses()
 	end,

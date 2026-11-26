@@ -296,3 +296,17 @@ ProfessionsFrame = nil
 ---@field AddMessage fun(self: CombatText, message: string, scrollFunction: function, r: number, g: number, b: number, displayType: string?, isStaggered: number?)
 ---@type CombatText?
 CombatText = nil
+
+--- Labels of the roll window's buttons (Blizzard_UIPanels_Game/Mainline/GroupLootFrame.xml sets
+--- them as the Need, Greed and Pass buttons' tooltipText).
+---@type string
+NEED = ""
+---@type string
+GREED = ""
+---@type string
+PASS = ""
+
+--- Blizzard_APIDocumentationGenerated/LootHistoryDocumentation.lua: Forever's drop info names its
+--- key lootListKey (Ketho's Retail annotations call it lootListID).
+---@class EncounterLootDropInfo
+---@field lootListKey number

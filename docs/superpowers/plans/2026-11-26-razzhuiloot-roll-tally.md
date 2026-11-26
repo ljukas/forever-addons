@@ -43,6 +43,11 @@ Core (`addon-reviewer`, `api-verifier`, correctness, spec) plus the **UI reviewe
 | 4 | Does the strip sit right of the window without touching its neighbours, with 2+ rolls up? | by eye |
 | 5 | Does the hover list open to the right and show the names in class colours? | by eye |
 | 6 | Do Need/Greed/Pass still work in combat? | `devlog.sh --errors` clean |
+| 7 | How does the strip look beside EllesmereUI's skin of the roll window, and does it stay on screen where EllesmereUI places the window? | by eye |
+| 8 | Do a random-suffix item ("… of the Monkey") and two identical items each get their own tally? | `--tag ROLLS`: `match` lines, no `nomatch` left standing |
+| 9 | Is the tooltip's first line in the same font as the rest, and does a raid's list stay right of the window? | by eye |
+
+**Changed in review:** a pairing is kept until its roll window goes away (the tally stays through the roll animation, and same-name windows can't swap drops); drops the player has already answered are left out of matching; names per tooltip line are capped at 8 plus "+N"; the strip is 38 px wide, 6 px off the window, and is itself a `TooltipBackdropTemplate` frame.
 
 ---
 

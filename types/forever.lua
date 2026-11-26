@@ -306,6 +306,13 @@ GREED = ""
 ---@type string
 PASS = ""
 
+--- The loot history tooltip's "waiting on" line (Blizzard_FrameXML/Mainline/LootHistory.lua): the
+--- first string, then the player names joined by the delimiter.
+---@type string
+LOOT_HISTORY_WAITING_ON = ""
+---@type string
+LOOT_HISTORY_PLAYER_DELIMITER = ""
+
 --- Blizzard_APIDocumentationGenerated/LootHistoryDocumentation.lua: Forever's drop info names its
 --- key lootListKey (Ketho's Retail annotations call it lootListID).
 ---@class EncounterLootDropInfo

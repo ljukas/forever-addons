@@ -15,7 +15,10 @@ local STRIP_WIDTH = 38
 local STRIP_HEIGHT = 60
 local ROW_HEIGHT = 17
 local ICON_SIZE = 16
-local WAITING = "Waiting"
+-- Names shown per tooltip line; the rest become "+N". A line is never wrapped (that would grow
+-- the tooltip into the next roll window's row), and a raid's worth of names would run off the
+-- screen, where the client pushes the tooltip back over the roll window.
+local MAX_NAMES = 8
 
 -- The rows of the strip and the lines of the tooltip, top to bottom.
 local CHOICES = {
@@ -35,11 +38,16 @@ end
 
 local function NameList(infos)
 	local names = {}
-	for index, info in ipairs(infos) do
+	for index = 1, math.min(#infos, MAX_NAMES) do
+		local info = infos[index]
 		local color = RAID_CLASS_COLORS[info.playerClass]
 		names[index] = color and color:WrapTextInColorCode(info.playerName) or info.playerName
 	end
-	return table.concat(names, ", ")
+	local list = table.concat(names, LOOT_HISTORY_PLAYER_DELIMITER)
+	if #infos > MAX_NAMES then
+		list = list .. " +" .. (#infos - MAX_NAMES)
+	end
+	return list
 end
 
 local function FillTooltip(strip)
@@ -56,7 +64,8 @@ local function FillTooltip(strip)
 	end
 	if #tally.waiting > 0 then
 		local gray = GRAY_FONT_COLOR
-		GameTooltip:AddLine(WAITING .. ": " .. NameList(tally.waiting), gray.r, gray.g, gray.b)
+		-- Blizzard's loot history tooltip builds its line the same way: the string, then names.
+		GameTooltip:AddLine(LOOT_HISTORY_WAITING_ON .. NameList(tally.waiting), gray.r, gray.g, gray.b)
 		lines = lines + 1
 	end
 	if lines == 0 then
@@ -68,6 +77,7 @@ end
 
 local function ShowTooltip(strip)
 	GameTooltip:SetOwner(strip, "ANCHOR_NONE")
+	GameTooltip:ClearAllPoints()
 	GameTooltip:SetPoint("TOPLEFT", strip, "TOPRIGHT", 2, 0)
 	FillTooltip(strip)
 end
@@ -75,15 +85,18 @@ end
 -- Frame
 
 local function CreateStrip(rollFrame)
-	local strip = CreateFrame("Frame", nil, rollFrame)
+	-- The template's backdrop art is a child at the strip's own level (useParentLevel), so the
+	-- icons and counts below, regions of the strip, draw over it as on a tooltip.
+	---@class RazzhUILootStrip : Frame
+	---@field tally table?
+	---@field counts table<string, FontString>
+	local strip = CreateFrame("Frame", nil, rollFrame, "TooltipBackdropTemplate") --[[@as Frame]]
 	strip:SetSize(STRIP_WIDTH, STRIP_HEIGHT)
-	strip:SetPoint("LEFT", rollFrame, "RIGHT", 2, 0)
+	-- The roll window's border art reaches 4.5 px past the frame's right edge.
+	strip:SetPoint("LEFT", rollFrame, "RIGHT", 6, 0)
 	strip:EnableMouse(true)
+	strip:SetMouseClickEnabled(false) -- hover only: clicks go through to the world
 	strip:Hide()
-
-	local backdrop = CreateFrame("Frame", nil, strip, "TooltipBackdropTemplate")
-	backdrop:SetAllPoints()
-	backdrop:SetFrameLevel(strip:GetFrameLevel())
 
 	strip.counts = {}
 	for index, choice in ipairs(CHOICES) do
@@ -123,7 +136,7 @@ local function SetStrip(rollFrame, tally)
 	for _, choice in ipairs(CHOICES) do
 		local number = #tally[choice.list]
 		local count = strip.counts[choice.list]
-		count:SetText(number)
+		count:SetText(tostring(number))
 		count:SetTextColor((number > 0 and HIGHLIGHT_FONT_COLOR or DISABLED_FONT_COLOR):GetRGB())
 	end
 	strip:Show()
@@ -141,12 +154,22 @@ local function CollectDrops()
 		local encounterID = encounter.encounterID
 		if not issecretvalue(encounterID) then
 			for _, drop in ipairs(C_LootHistory.GetSortedDropsForEncounter(encounterID) or {}) do
-				if not issecretvalue(drop.lootListKey) and not issecretvalue(drop.itemHyperlink) then
+				if
+					not issecretvalue(drop.lootListKey)
+					and not issecretvalue(drop.itemHyperlink)
+					and not issecretvalue(drop.winner)
+					and not issecretvalue(drop.allPassed)
+					and not issecretvalue(drop.playerRollState)
+				then
+					-- A drop the player has answered has no roll window any more (the window
+					-- closes on the click), so a new window never belongs to it. Without this,
+					-- the second of two identical items would take the first one's drop.
+					local answered = drop.playerRollState ~= Enum.EncounterLootDropRollState.NoRoll
 					table.insert(drops, {
 						encounterID = encounterID,
 						lootListKey = drop.lootListKey,
 						itemHyperlink = drop.itemHyperlink,
-						decided = drop.winner ~= nil or drop.allPassed,
+						decided = drop.winner ~= nil or drop.allPassed or answered,
 					})
 				end
 			end
@@ -157,6 +180,23 @@ end
 
 local function DropKey(drop)
 	return drop.encounterID .. ":" .. drop.lootListKey
+end
+
+-- The item name a roll's drop shows in its loot history link. The roll's own link has it in
+-- full ("Cadet Belt of the Monkey"); GetLootRollItemLink is in no Forever doc or Blizzard file,
+-- so it is used only if the client has it, with the roll window's name as the fallback.
+local function RollItemName(rollID)
+	local link = GetLootRollItemLink and GetLootRollItemLink(rollID)
+	if type(link) == "string" and not issecretvalue(link) then
+		local name = link:match("|h%[(.-)%]|h")
+		if name then
+			return name
+		end
+	end
+	local _, name = GetLootRollItemInfo(rollID)
+	if name and not issecretvalue(name) then
+		return name
+	end
 end
 
 -- Gives every roll window on screen that has no drop yet the drop ns.Tally.Match finds for it,
@@ -170,8 +210,8 @@ local function AssignDrops()
 		if rollID then
 			shown[rollID] = true
 			if not assigned[rollID] then
-				local _, name = GetLootRollItemInfo(rollID)
-				if name and not issecretvalue(name) then
+				local name = RollItemName(rollID)
+				if name then
 					table.insert(unassigned, { rollID = rollID, name = name })
 				end
 			end
@@ -253,12 +293,18 @@ events:RegisterEvent("CANCEL_LOOT_ROLL")
 events:RegisterEvent("CANCEL_ALL_LOOT_ROLLS")
 events:RegisterEvent("LOOT_HISTORY_UPDATE_DROP")
 events:RegisterEvent("LOOT_HISTORY_UPDATE_ENCOUNTER")
+events:RegisterEvent("LOOT_HISTORY_CLEAR_HISTORY")
 events:SetScript("OnEvent", QueueRefresh)
 
 for index = 1, NUM_ROLL_FRAMES do
 	local rollFrame = RollFrame(index)
 	if rollFrame then
 		rollFrame:HookScript("OnShow", QueueRefresh)
-		rollFrame:HookScript("OnHide", QueueRefresh)
+		-- The strip goes at once: Blizzard can show the same frame again for a waiting roll
+		-- before the queued refresh runs, and it must not come up with the old roll's counts.
+		rollFrame:HookScript("OnHide", function(frame)
+			SetStrip(frame, nil)
+			QueueRefresh()
+		end)
 	end
 end

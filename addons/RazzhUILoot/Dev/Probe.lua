@@ -9,6 +9,7 @@ local _, ns = ...
 --           (self=4 is "not rolled yet"), need/greed/pass/waiting counts, whether it is decided,
 --           and which of the values read are secret
 --   cancel  CANCEL_LOOT_ROLL
+--   encounter  LOOT_HISTORY_UPDATE_ENCOUNTER, with its encounter ID
 -- Check 1 (are others' choices sent before the player rolls?) is a drop line with a count above
 -- 0 in need, greed or pass while self=4.
 
@@ -61,7 +62,8 @@ local function LogDrop(encounterID, lootListKey)
 		info.playerRollState,
 		counts,
 		"decided=",
-		info.winner ~= nil or info.allPassed,
+		(issecretvalue(info.winner) or issecretvalue(info.allPassed)) and "secret"
+			or (info.winner ~= nil or info.allPassed),
 		"secret",
 		secrets
 	)
@@ -71,11 +73,16 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("START_LOOT_ROLL")
 events:RegisterEvent("CANCEL_LOOT_ROLL")
 events:RegisterEvent("LOOT_HISTORY_UPDATE_DROP")
+events:RegisterEvent("LOOT_HISTORY_UPDATE_ENCOUNTER")
 events:SetScript("OnEvent", function(_, event, ...)
+	if event == "LOOT_HISTORY_UPDATE_ENCOUNTER" then
+		Log("encounter", ...)
+		return
+	end
 	if event == "START_LOOT_ROLL" then
 		local rollID, rollTime, lootHandle = ...
 		local _, name = GetLootRollItemInfo(rollID)
-		Log("start", rollID, rollTime, lootHandle, name, ForeverDev.Situation())
+		Log("start", rollID, rollTime, lootHandle, name, ForeverDev.Situation("player"))
 	elseif event == "CANCEL_LOOT_ROLL" then
 		Log("cancel", ...)
 	else

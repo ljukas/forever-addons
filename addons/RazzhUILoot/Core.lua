@@ -6,7 +6,7 @@ local ADDON_NAME, ns = ...
 --
 -- Tags:
 --   LOADED  Core.lua: the addon loaded
---   ROLLS   Strip.lua: "tally" and "nomatch" lines, per roll window
+--   ROLLS   Strip.lua: "match", "nomatch" and "tally" lines, per roll window
 --           Dev/Probe.lua: what the client sends ("start", "drop", "cancel" lines)
 local function Nop() end
 

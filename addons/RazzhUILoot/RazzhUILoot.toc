@@ -1,20 +1,26 @@
 ## Interface: 16001
 ## Title: |cffd6b380RazzhUI|r Loot
-## Notes: Shows beside each loot roll window how many of your group chose Need, Greed and Pass, and who, when you hover it.
+## Notes: Shows beside each loot roll window how many of your group chose Need, Greed and Pass, and who, when you hover it. Place the roll windows in Edit Mode.
 ## Author: ljukas
 ## X-License: MIT
 ## Version: @project-version@
 ## IconTexture: Interface\Icons\INV_Misc_Dice_01
 ## X-Category: Loot
+## SavedVariables: RazzhUILootDB
 ## Dependencies: RazzhUI
 ## Group: RazzhUI
 #@do-not-package@
 ## OptionalDeps: ForeverDev
 #@end-do-not-package@
 
+Libs\LibEditMode\namespaced.lua
+Libs\LibEditMode\embed.xml
+
 Core.lua
+Database.lua
 Tally.lua
 Strip.lua
+EditMode.lua
 #@do-not-package@
 Dev/Probe.lua
 #@end-do-not-package@

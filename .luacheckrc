@@ -31,6 +31,8 @@ files["addons/ForeverCombatText/**"].globals = { "ForeverCombatTextDB" }
 
 files["addons/RazzhUIQuestXP/**"].globals = { "RazzhUIQuestXPDB" }
 
+files["addons/RazzhUILoot/**"].globals = { "RazzhUILootDB" }
+
 files["addons/ForeverDev/**"].globals = {
 	"ForeverDev",
 	"ForeverDevDB",

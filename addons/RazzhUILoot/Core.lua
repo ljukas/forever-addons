@@ -5,9 +5,10 @@ local ADDON_NAME, ns = ...
 -- call on it does nothing. ns.log(TAG, ...) logs a line tagged TAG.
 --
 -- Tags:
---   LOADED  Core.lua: the addon loaded
---   ROLLS   Strip.lua: "match", "nomatch" and "tally" lines, per roll window
---           Dev/Probe.lua: what the client sends ("start", "drop", "cancel" lines)
+--   LOADED          Core.lua: the addon loaded
+--   ROLLS           Strip.lua: "match", "nomatch" and "tally" lines, per roll window
+--                   Dev/Probe.lua: what the client sends ("start", "drop", "cancel" lines)
+--   SAVE, EDITMODE  EditMode.lua: a saved position; Edit Mode callbacks and applied positions
 local function Nop() end
 
 -- Returns t (or a new table) with every missing field a function that does nothing.
@@ -25,6 +26,26 @@ function ns.log(tag, ...)
 	ns.dev:Log(tag, ...)
 end
 
+-- enUS only for now.
+ns.L = {
+	LOOT_ROLLS = "Loot Rolls",
+}
+
+-- Modules register setup that needs RazzhUILootDB. It runs in TOC order once the SavedVariables
+-- have loaded.
+local initializers = {}
+
+function ns.OnInitialize(func)
+	table.insert(initializers, func)
+end
+
 EventUtil.ContinueOnAddOnLoaded(ADDON_NAME, function()
-	ns.log("LOADED")
+	RazzhUILootDB = RazzhUILootDB or {}
+	ns.db = RazzhUILootDB
+	ns.DB.Migrate(ns.db)
+
+	for _, func in ipairs(initializers) do
+		func()
+	end
+	ns.log("LOADED", "db version", ns.db.version)
 end)

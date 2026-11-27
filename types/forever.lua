@@ -301,3 +301,11 @@ CombatText = nil
 --- key lootListKey (Ketho's Retail annotations call it lootListID).
 ---@class EncounterLootDropInfo
 ---@field lootListKey number
+
+--- Blizzard_UIPanels_Game/Mainline/GroupLootFrame.xml and .lua: the managed frame that stacks the
+--- roll windows (GroupLootFrame1..4). rollFrames holds the windows on screen by their place in
+--- the stack; GroupLootContainer_Update anchors them.
+---@class GroupLootContainer : Frame
+---@field rollFrames table<number, Frame>
+---@type GroupLootContainer
+GroupLootContainer = nil

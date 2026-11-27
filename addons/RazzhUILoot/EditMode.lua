@@ -2,8 +2,8 @@ local _, ns = ...
 
 -- Lets the player choose in Edit Mode where the roll windows appear, through LibEditMode (fetched
 -- into Libs/ by scripts/libs.sh, loaded namespaced as ns.LibEditMode). The Edit Mode box stands
--- for the first roll window; further windows stack upwards from it, 100 px apart, as Blizzard
--- stacks them. The place is kept per Edit Mode layout in RazzhUILootDB.rolls (Database.lua), like
+-- for the first roll window; further windows stack from it, 100 px apart: upwards as Blizzard
+-- stacks them, downwards when the box is in the top half of the screen. The place is kept per Edit Mode layout in RazzhUILootDB.rolls (Database.lua), like
 -- Blizzard's own systems; the per-layout store follows RazzhUIQuestXP's EditMode.lua.
 --
 -- Blizzard's GroupLootContainer is a managed frame in the bottom-of-screen layout, and it places
@@ -101,8 +101,24 @@ local function Save(layoutName, point, x, y)
 	if not store or not entryKey then
 		return
 	end
+	-- The default place is what Edit Mode's Reset Position hands over: the layout then has no
+	-- place of its own again, and its roll windows go back to where Blizzard puts them.
+	if point == DEFAULTS.point and x == DEFAULTS.x and y == DEFAULTS.y then
+		store[entryKey] = nil
+		ns.log("SAVE", entryKey, "reset")
+		return
+	end
 	store[entryKey] = { point = point, x = x, y = y }
 	ns.log("SAVE", entryKey, point, x, y)
+end
+
+-- The roll windows (GroupLootFrame1..4; NUM_GROUP_LOOT_FRAMES is local to Blizzard's file).
+local ROLL_FRAMES = {}
+for index = 1, 4 do
+	local frame = _G["GroupLootFrame" .. index]
+	if frame then
+		ROLL_FRAMES[frame] = true
+	end
 end
 
 -- Whether the roll windows follow our box (the active layout has a saved place).
@@ -115,12 +131,19 @@ local function PlaceRollFrames()
 	if not container or not container.rollFrames then
 		return
 	end
+	-- The stack grows upwards, as Blizzard's does, unless the box is in the top half of the
+	-- screen, where the second window on would leave it.
+	local _, centerY = anchor:GetCenter()
+	local direction = (centerY and centerY > UIParent:GetHeight() / 2) and -1 or 1
 	for index, frame in pairs(container.rollFrames) do
-		frame:ClearAllPoints()
-		if placed then
-			frame:SetPoint("CENTER", anchor, "CENTER", 0, ROW_HEIGHT * (index - 1))
-		else
-			frame:SetPoint("CENTER", container, "BOTTOM", 0, ROW_HEIGHT * (index - 1 + 0.5))
+		-- The container also stacks the bonus roll frames of later expansions; those stay put.
+		if ROLL_FRAMES[frame] then
+			frame:ClearAllPoints()
+			if placed then
+				frame:SetPoint("CENTER", anchor, "CENTER", 0, direction * ROW_HEIGHT * (index - 1))
+			else
+				frame:SetPoint("CENTER", container, "BOTTOM", 0, ROW_HEIGHT * (index - 1 + 0.5))
+			end
 		end
 	end
 end
@@ -182,7 +205,7 @@ ns.OnInitialize(function()
 
 	-- LibEditMode has already moved the box when this runs; the saved copy is new, and from now
 	-- on this layout's roll windows follow the box. Its Reset Position button arrives here too,
-	-- with the default place.
+	-- with the default place, which Save takes as "no place".
 	local function OnMoved(_, layoutName, point, x, y)
 		Save(layoutName, point, x, y)
 		Apply(layoutName)

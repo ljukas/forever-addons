@@ -54,9 +54,9 @@ local function HoverRow(index)
 		row.name = hover:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 		row.name:SetPoint("LEFT", row.icon, "RIGHT", HOVER_GAP, 0)
 		row.roll = hover:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall") -- Blizzard's yellow
-		row.roll:SetPoint("RIGHT", hover, "RIGHT", -HOVER_PADDING, 0)
-		row.roll:SetPoint("TOP", row.icon, "TOP")
-		row.roll:SetPoint("BOTTOM", row.icon, "BOTTOM")
+		-- One point: its right edge on the list's right padding, level with the row's middle.
+		local middle = -HOVER_PADDING - (index - 1) * HOVER_ROW_HEIGHT - HOVER_ICON_SIZE / 2
+		row.roll:SetPoint("RIGHT", hover, "TOPRIGHT", -HOVER_PADDING, middle)
 		hover.rows[index] = row
 	end
 	return row
@@ -293,7 +293,10 @@ local function AssignDrops()
 	for _, drop in ipairs(CollectDrops()) do
 		if not takenKeys[DropKey(drop)] then
 			table.insert(freeDrops, drop)
-			byHandle[drop.lootListKey] = drop
+			-- Should two encounters ever share a key, the drop still being rolled on wins.
+			if not byHandle[drop.lootListKey] or not drop.decided then
+				byHandle[drop.lootListKey] = drop
+			end
 		end
 	end
 

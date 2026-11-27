@@ -2,84 +2,144 @@ local _, ns = ...
 
 -- The tally strip: a small frame on the right edge of each of Blizzard's roll windows
 -- (GroupLootFrame1..4) with the Need, Greed and Pass icons in a column and how many players
--- chose each. Hovering it lists the names, in a tooltip that opens to the right, so nothing we
--- draw reaches into the roll window above or below.
+-- chose each. Hovering it lists the players, one per row, in a list that opens to the right of
+-- the strip, so nothing we draw covers a roll window.
 --
--- The choices come from loot history (C_LootHistory), which shares no ID with a roll window, so
--- ns.Tally.Match pairs them by item name. A pairing is kept until its roll window goes away:
--- the tally stays up while the window plays its roll animation, and two windows for the same
--- item can't swap drops when one of them is decided.
+-- The choices come from loot history (C_LootHistory), keyed by encounter and loot list key. A
+-- roll window knows only its roll ID, but START_LOOT_ROLL's lootHandle is the drop's loot list
+-- key (seen in game, 27 November 2026, on every roll of a dungeon run), so that pairs them. A
+-- roll whose handle we never saw (a /reload with rolls up) falls back to ns.Tally.Match, by item
+-- name. A pairing is kept until its roll window goes away: the tally stays up while the window
+-- plays its roll animation, and two windows for the same item can't swap drops.
 
 local NUM_ROLL_FRAMES = 4 -- NUM_GROUP_LOOT_FRAMES, local to Blizzard's GroupLootFrame.lua
 local STRIP_WIDTH = 38
 local STRIP_HEIGHT = 60
 local ROW_HEIGHT = 17
 local ICON_SIZE = 16
--- Names shown per tooltip line; the rest become "+N". A line is never wrapped (that would grow
--- the tooltip into the next roll window's row), and a raid's worth of names would run off the
--- screen, where the client pushes the tooltip back over the roll window.
-local MAX_NAMES = 8
+-- The hover list's rows.
+local HOVER_PADDING = 8
+local HOVER_ROW_HEIGHT = 14
+local HOVER_ICON_SIZE = 12
+local HOVER_GAP = 4 -- icon to name
+local HOVER_ROLL_GAP = 10 -- longest name to the roll numbers
 
--- The rows of the strip and the lines of the tooltip, top to bottom.
+-- The rows of the strip, top to bottom, and the order of the hover list.
 local CHOICES = {
-	{ list = "need", atlas = "lootroll-icon-need", label = NEED },
-	{ list = "greed", atlas = "lootroll-icon-greed", label = GREED },
-	{ list = "pass", atlas = "lootroll-icon-pass", label = PASS },
+	{ list = "need", atlas = "lootroll-icon-need" },
+	{ list = "greed", atlas = "lootroll-icon-greed" },
+	{ list = "pass", atlas = "lootroll-icon-pass" },
 }
 
 local strips = {} -- [roll frame] = its strip, made on first use
 local assigned = {} -- [rollID] = { encounterID =, lootListKey = }, while its roll window is up
+local handles = {} -- [rollID] = START_LOOT_ROLL's lootHandle, until the roll is cancelled
 
 local function RollFrame(index)
 	return _G["GroupLootFrame" .. index]
 end
 
--- Tooltip
+-- Hover list
 
-local function NameList(infos)
-	local names = {}
-	for index = 1, math.min(#infos, MAX_NAMES) do
-		local info = infos[index]
-		local color = RAID_CLASS_COLORS[info.playerClass]
-		names[index] = color and color:WrapTextInColorCode(info.playerName) or info.playerName
+local hover -- the one list frame, made on first use and shared by the strips
+local hoverOwner -- the strip it is showing for
+
+local function HoverRow(index)
+	local row = hover.rows[index]
+	if not row then
+		row = {}
+		row.icon = hover:CreateTexture(nil, "ARTWORK")
+		row.icon:SetSize(HOVER_ICON_SIZE, HOVER_ICON_SIZE)
+		row.icon:SetPoint("TOPLEFT", HOVER_PADDING, -HOVER_PADDING - (index - 1) * HOVER_ROW_HEIGHT)
+		row.name = hover:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		row.name:SetPoint("LEFT", row.icon, "RIGHT", HOVER_GAP, 0)
+		row.roll = hover:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall") -- Blizzard's yellow
+		row.roll:SetPoint("RIGHT", hover, "RIGHT", -HOVER_PADDING, 0)
+		row.roll:SetPoint("TOP", row.icon, "TOP")
+		row.roll:SetPoint("BOTTOM", row.icon, "BOTTOM")
+		hover.rows[index] = row
 	end
-	local list = table.concat(names, LOOT_HISTORY_PLAYER_DELIMITER)
-	if #infos > MAX_NAMES then
-		list = list .. " +" .. (#infos - MAX_NAMES)
-	end
-	return list
+	return row
 end
 
-local function FillTooltip(strip)
-	local tally = strip.tally
-	GameTooltip:ClearLines()
-	local lines = 0
-	for _, choice in ipairs(CHOICES) do
-		local infos = tally[choice.list]
-		if #infos > 0 then
-			local icon = ("|A:%s:14:14|a "):format(choice.atlas)
-			GameTooltip:AddLine(icon .. choice.label .. ": " .. NameList(infos), 1, 1, 1)
-			lines = lines + 1
+-- One row per player: the choice's icon, the name in its class colour and, once the rolls are
+-- in, the number rolled. Needs first, then greeds, then passes, then (gray, no icon) the
+-- players still to choose.
+local function FillHover(tally)
+	local used = 0
+	local nameWidth, rollWidth = 0, 0
+	local function Add(info, atlas)
+		used = used + 1
+		local row = HoverRow(used)
+		if atlas then
+			row.icon:SetAtlas(atlas, TextureKitConstants.IgnoreAtlasSize)
+		end
+		row.icon:SetShown(atlas ~= nil)
+
+		local color = atlas and RAID_CLASS_COLORS[info.playerClass] or GRAY_FONT_COLOR
+		row.name:SetText(info.playerName)
+		if color then
+			row.name:SetTextColor(color.r, color.g, color.b)
+		else
+			row.name:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGB())
+		end
+		row.name:Show()
+		nameWidth = math.max(nameWidth, row.name:GetStringWidth())
+
+		local roll = info.roll
+		if roll and not issecretvalue(roll) then
+			row.roll:SetText(tostring(roll))
+			row.roll:Show()
+			rollWidth = math.max(rollWidth, row.roll:GetStringWidth())
+		else
+			row.roll:Hide()
 		end
 	end
-	if #tally.waiting > 0 then
-		local gray = GRAY_FONT_COLOR
-		-- Blizzard's loot history tooltip builds its line the same way: the string, then names.
-		GameTooltip:AddLine(LOOT_HISTORY_WAITING_ON .. NameList(tally.waiting), gray.r, gray.g, gray.b)
-		lines = lines + 1
+
+	for _, choice in ipairs(CHOICES) do
+		for _, info in ipairs(tally[choice.list]) do
+			Add(info, choice.atlas)
+		end
 	end
-	if lines == 0 then
-		GameTooltip:Hide()
-	else
-		GameTooltip:Show()
+	for _, info in ipairs(tally.waiting) do
+		Add(info, nil)
 	end
+	for index = used + 1, #hover.rows do
+		local row = hover.rows[index]
+		row.icon:Hide()
+		row.name:Hide()
+		row.roll:Hide()
+	end
+
+	local width = HOVER_PADDING * 2 + HOVER_ICON_SIZE + HOVER_GAP + nameWidth
+	if rollWidth > 0 then
+		width = width + HOVER_ROLL_GAP + rollWidth
+	end
+	hover:SetSize(width, HOVER_PADDING * 2 + used * HOVER_ROW_HEIGHT)
+	hover:SetShown(used > 0)
 end
 
-local function ShowTooltip(strip)
-	GameTooltip:SetOwner(strip, "ANCHOR_NONE")
-	GameTooltip:ClearAllPoints()
-	GameTooltip:SetPoint("TOPLEFT", strip, "TOPRIGHT", 2, 0)
-	FillTooltip(strip)
+local function ShowHover(strip)
+	if not hover then
+		-- A frame of our own, not GameTooltip: its rows need a smaller font and columns.
+		---@class RazzhUILootHover : Frame
+		---@field rows table[]
+		hover = CreateFrame("Frame", nil, UIParent, "TooltipBackdropTemplate") --[[@as Frame]]
+		hover:SetFrameStrata("TOOLTIP")
+		hover:SetClampedToScreen(true)
+		hover.rows = {}
+	end
+	hoverOwner = strip
+	hover:ClearAllPoints()
+	hover:SetPoint("TOPLEFT", strip, "TOPRIGHT", 2, 0)
+	FillHover(strip.tally)
+end
+
+local function HideHover(strip)
+	if hoverOwner == strip then
+		hoverOwner = nil
+		hover:Hide()
+	end
 end
 
 -- Frame
@@ -110,8 +170,8 @@ local function CreateStrip(rollFrame)
 		strip.counts[choice.list] = count
 	end
 
-	strip:SetScript("OnEnter", ShowTooltip)
-	strip:SetScript("OnLeave", GameTooltip_Hide)
+	strip:SetScript("OnEnter", ShowHover)
+	strip:SetScript("OnLeave", HideHover)
 	return strip
 end
 
@@ -120,9 +180,7 @@ local function SetStrip(rollFrame, tally)
 	if not tally then
 		if strip then
 			strip.tally = nil
-			if GameTooltip:IsOwned(strip) then
-				GameTooltip:Hide()
-			end
+			HideHover(strip)
 			strip:Hide()
 		end
 		return
@@ -140,8 +198,8 @@ local function SetStrip(rollFrame, tally)
 		count:SetTextColor((number > 0 and HIGHLIGHT_FONT_COLOR or DISABLED_FONT_COLOR):GetRGB())
 	end
 	strip:Show()
-	if GameTooltip:IsOwned(strip) then
-		FillTooltip(strip)
+	if hoverOwner == strip then
+		FillHover(tally)
 	end
 end
 
@@ -231,12 +289,38 @@ local function AssignDrops()
 	end
 
 	local freeDrops = {}
+	local byHandle = {}
 	for _, drop in ipairs(CollectDrops()) do
 		if not takenKeys[DropKey(drop)] then
 			table.insert(freeDrops, drop)
+			byHandle[drop.lootListKey] = drop
 		end
 	end
-	local matches = ns.Tally.Match(unassigned, freeDrops)
+
+	-- By handle first; those drops are then out of the running for the rolls matched by name.
+	local matches = {}
+	local byName = {}
+	for _, roll in ipairs(unassigned) do
+		local drop = handles[roll.rollID] and byHandle[handles[roll.rollID]]
+		if drop then
+			matches[roll.rollID] = drop
+			takenKeys[DropKey(drop)] = true
+		else
+			table.insert(byName, roll)
+		end
+	end
+	if #byName > 0 then
+		local nameDrops = {}
+		for _, drop in ipairs(freeDrops) do
+			if not takenKeys[DropKey(drop)] then
+				table.insert(nameDrops, drop)
+			end
+		end
+		for rollID, drop in pairs(ns.Tally.Match(byName, nameDrops)) do
+			matches[rollID] = drop
+		end
+	end
+
 	for _, roll in ipairs(unassigned) do
 		local drop = matches[roll.rollID]
 		assigned[roll.rollID] = drop
@@ -294,7 +378,20 @@ events:RegisterEvent("CANCEL_ALL_LOOT_ROLLS")
 events:RegisterEvent("LOOT_HISTORY_UPDATE_DROP")
 events:RegisterEvent("LOOT_HISTORY_UPDATE_ENCOUNTER")
 events:RegisterEvent("LOOT_HISTORY_CLEAR_HISTORY")
-events:SetScript("OnEvent", QueueRefresh)
+events:SetScript("OnEvent", function(_, event, rollID, _, lootHandle)
+	if event == "START_LOOT_ROLL" then
+		if lootHandle and not issecretvalue(lootHandle) and not issecretvalue(rollID) then
+			handles[rollID] = lootHandle
+		end
+	elseif event == "CANCEL_LOOT_ROLL" then
+		if not issecretvalue(rollID) then
+			handles[rollID] = nil
+		end
+	elseif event == "CANCEL_ALL_LOOT_ROLLS" then
+		wipe(handles)
+	end
+	QueueRefresh()
+end)
 
 for index = 1, NUM_ROLL_FRAMES do
 	local rollFrame = RollFrame(index)

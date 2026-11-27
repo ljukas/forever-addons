@@ -73,6 +73,15 @@ Confirmed in game (22 November 2026), druid in Cat Form, solo in the open world:
 - `GetComboPoints("player", "target")` is not secret, in or out of combat, despite its
   `SecretWhenUnitPowerRestricted` flag. Points sit on the target, as in Vanilla.
 
+Confirmed in game (27 November 2026), group loot in a 5-player dungeon, in combat:
+
+- `C_LootHistory` is readable from addon code: encounter IDs, loot list keys, item links and every
+  field of `rollInfos` (state, name, class), none secret. Other players' choices arrive (one
+  `LOOT_HISTORY_UPDATE_DROP` each) before the player has rolled; a drop is in loot history in the
+  same frame as its `START_LOOT_ROLL`.
+- `START_LOOT_ROLL`'s `lootHandle` equals the drop's `lootListKey`. Trash drops sit under
+  encounter ID `0`.
+
 ## Looking up the API (do this before using any API you haven't verified)
 
 `scripts/setup.sh` fetches reference material into `.cache/` (gitignored; lint runs it if missing):

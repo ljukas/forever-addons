@@ -49,6 +49,8 @@ Core (`addon-reviewer`, `api-verifier`, correctness, spec) plus the **UI reviewe
 
 **In game, 27 November 2026 (5-player dungeon, 12 rolls, all in combat):** checks 1, 2, 3 and 6 confirmed (`devlog.sh --errors` clean; no secret values; every roll matched in the frame of its `START_LOOT_ROLL`, suffix items included; choices seen with `self=4`). `lootHandle` turned out to equal `lootListKey`, so the match now goes by handle, with the name match as the fallback after a `/reload`. Two identical items at once did not come up. After that run the hover list was rebuilt at the user's request: a frame of our own with one row per player (icon, class-coloured name in a small font, roll number in yellow), needs first; it may be taller than the window's row, since it sits right of the strip. Checks 4, 5, 7 and 9 now apply to that list and are still to be looked at.
 
+**In game, 29 November 2026 (5-player dungeons, 35 rolls, most in combat), from the devlog only:** `devlog.sh --errors` clean with a moved layout; every roll matched by loot handle (35 `match`, no `nomatch`); the Edit Mode place saved for the "Standard" layout was applied again in six later sessions. The Edit Mode mover (`EditMode.lua`, `RazzhUILootDB.rolls`) was added after the first run at the user's request. Nothing was looked at on screen in this run, so checks 4, 5, 7 and 9 and the mover's look are still open.
+
 **Changed in review:** a pairing is kept until its roll window goes away (the tally stays through the roll animation, and same-name windows can't swap drops); drops the player has already answered are left out of matching; names per tooltip line are capped at 8 plus "+N"; the strip is 38 px wide, 6 px off the window, and is itself a `TooltipBackdropTemplate` frame.
 
 ---

@@ -1,9 +1,8 @@
 local ADDON_NAME, ns = ...
 
 -- Colours unit tooltips. For players and for creatures and NPCs you can attack, the level line by how
--- its level compares to yours (gray, green, yellow, orange, red: Blizzard's GetCreatureDifficultyColor, the
--- colours of quest and creature difficulty), with a skull icon in place of "??". For players also
--- the name line in the player's class colour, and the Alliance/Horde
+-- its level compares to yours (gray, green, yellow, orange, red: see GetLevelColor), with a skull
+-- icon in place of "??". For players also the name line in the player's class colour, and the Alliance/Horde
 -- line red for enemies, yellow for players you can attack who aren't hostile, green for allies, using
 -- the same FACTION_BAR_COLORS entries Blizzard's GameTooltip_UnitColor uses for players. (Blizzard's
 -- own function gives ordinary allies white, so it isn't reused.)
@@ -128,13 +127,45 @@ local function FindLevelLineByText(tooltip, level)
 	return index
 end
 
--- The difficulty colour of a unit of this level for you: gray, green, yellow, orange or red.
--- Blizzard's GetCreatureDifficultyColor reads a skull level (-1) as far below you, so that's red here.
-local function GetLevelColor(level)
+-- The difficulty colour of this unit for you: gray, green, yellow, orange or red.
+-- A unit you can attack gets the colour Blizzard's TargetFrameMixin:CheckLevel gives its level, from
+-- C_PlayerInfo.GetContentDifficultyCreatureForPlayer. GetCreatureDifficultyColor(level) is not the
+-- same thing: it uses the quest gray range (UnitQuestTrivialLevelRange), which turned a level 30
+-- creature gray in the tooltip while the game still showed it green. It stays for units you can't
+-- attack (friendly players) and when the game's answer can't be read. It reads a skull level (-1)
+-- as far below you, so that's red here.
+local function GetLevelColor(unit, level)
 	if level < 0 then
 		return QuestDifficultyColors.impossible
 	end
-	return GetCreatureDifficultyColor(level)
+	local byLevel = GetCreatureDifficultyColor(level)
+	local canAttack = UnitCanAttack("player", unit)
+	if issecretvalue(canAttack) or not canAttack then
+		return byLevel
+	end
+	local difficulty = C_PlayerInfo.GetContentDifficultyCreatureForPlayer(unit)
+	if issecretvalue(difficulty) or difficulty == nil then
+		ns.dev:LogOnce("secret-difficulty", "LEVEL", "difficulty unreadable, colour from the level")
+		return byLevel
+	end
+	local color = GetDifficultyColor(difficulty)
+	if ns.dev.enabled and color ~= byLevel then
+		ns.dev:LogChanged(
+			"difficulty-differs",
+			level .. ":" .. difficulty,
+			"LEVEL",
+			"difficulty",
+			difficulty,
+			"for level",
+			level,
+			"you",
+			UnitEffectiveLevel("player"),
+			"quest gray range",
+			UnitQuestTrivialLevelRange("player"),
+			"is not the level's colour"
+		)
+	end
+	return color
 end
 
 -- Blizzard's skull icon, sized to the line's font, as Forever's own PaperDollFrameStats shows it.
@@ -188,7 +219,7 @@ local function ColorLevelLine(tooltip, unit, data, colorIt)
 		ns.dev:LogOnce("secret-level", "LEVEL", "level unreadable, level line left to Blizzard")
 		return
 	end
-	local color = GetLevelColor(level)
+	local color = GetLevelColor(unit, level)
 
 	local index = FindLevelLineByType(data)
 	local how = "type"
@@ -216,7 +247,7 @@ local function ColorLevelLine(tooltip, unit, data, colorIt)
 			end
 		end
 		if ShowSkull(line, unit, level) then -- before the colour, so SetText can't reset it
-			color = GetLevelColor(-1)
+			color = QuestDifficultyColors.impossible
 		end
 		if colorIt then
 			line:SetTextColor(color.r, color.g, color.b)

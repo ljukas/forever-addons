@@ -45,38 +45,56 @@ else.
 
 `SpellCoefficients.lua` gains effects it left out, each one flagged `bare = true` (coefficient only):
 
-- a **dummy aura** (aura 4) with a coefficient strictly between 0 and 1 and no trigger spell (Seal of
-  Righteousness's hit). A coefficient of exactly 1 is the client's placeholder.
+- a **dummy aura** (aura 4) with a coefficient strictly between 0 and 1 (Seal of Righteousness's
+  hit). A coefficient of exactly 1 is the client's placeholder. It is left out when any proc or dummy
+  aura of the same spell has a trigger spell: the dummy is then bookkeeping for that proc (Seal of
+  Fury's 0.09 next to its proc spell's 0.10).
 - a **weapon damage effect** (31, 17, 58, 121) with a coefficient between 0 and 1 on a non-physical
   spell (Holy Strike, Seal of Command's hit).
 
 And one full effect: **proc trigger damage** (aura 43, Holy Shield), kind `damage`.
 
-`SpellLinks.lua`, `[spellID] = { { spell = targetID, label = "proc" | "judgement" | "cast" }, ... }`,
-targets always present in `SpellCoefficients`, same class set as the source:
+`SpellLinks.lua`, `[spellID] = { level = the spell's own level, { spell = targetID, label = "proc" |
+"judgement" | "cast" }, ... }`. `level` is there because the hovered spell is often not in
+`SpellCoefficients`. Targets are always present in `SpellCoefficients`, in the same class set as the
+source, procs first, then Judgements, then casts, each by ID:
 
-- `proc`: a proc or dummy aura effect of the source names the target as its trigger spell.
+- `proc`: a proc (42) or dummy (4) aura effect of the source names the target as its trigger spell.
 - `judgement`: a dummy aura effect of the source holds the target's ID as its base points, and the
-  target's name starts with "Judgement". Wins over `proc` for the same target. A Judgement that is itself only a marker resolves to the spell of its name and level.
-- `cast`: the source has no scaled effect of its own, and the target has the same name and the same (non-zero)
-  spell level (Holy Shock's damage and heal, Consecration).
+  target's name starts with "Judgement". Wins over `proc` for the same target. A Judgement that is
+  itself only a marker resolves to the spell of its name and level.
+- `cast`: the source is a spellbook spell (`SkillLineAbility`) with no scaled effect of its own, and
+  the target has the same name and the same non-zero spell level (Holy Shock's damage and heal,
+  Consecration). Two guards, both found in review: targets with the same kinds of effect are all
+  left out (Lightning Shield has three variants, and nothing says which one the player casts), and
+  so is the whole link when another spellbook spell without scaling shares the name and level
+  (Arcane Missiles ranks 7 and 8 both sit at level 56).
 
 The data is regenerated for build 1.60.1.71309.
 
+Not covered, because the client data has no coefficient: Seal of Righteousness rank 8 (20293).
+
 ### Line
 
-A linked effect gets the usual line with a prefix: `Proc +9.3% SP: +2 = 11 damage`,
-`Judgement +42.9% SP: +9 = 49-54 damage`. `cast` links have no prefix. The description searched for
-the effect's number is the hovered spell's. A `bare` effect shows `+10% SP` only.
+A linked effect gets the usual line with a prefix: `Proc +9.3% SP: +4 = 13 damage`,
+`Judgement +39.7% SP: +20 = 60-65 damage`. `cast` links have no prefix. The description searched for
+the effect's number is the hovered spell's. A `bare` effect shows `+2.9% SP` only (the low-level cut
+applies to it like to any other).
 
-The low-level cut of a linked effect uses the higher of the two spells' levels: the proc spells sit
-at level 1 in the data whatever rank of the seal owns them. This is my call and unverified.
+A linked effect whose number is not found in the description shows the coefficient only, with no
+bonus: without the number nothing says the coefficient is for the whole cast. Consecration's 4.2%
+is for one tick of a count the data doesn't give.
+
+The low-level cut of a linked effect uses the higher of the two spells' levels (the linking spell's
+and the target's): the proc spells sit at level 1 in the data whatever rank of the seal owns them.
+This is my call and unverified. Known doubt from review: some newer spells (Serpent Sting's
+425728-425730) carry a coefficient that already looks cut, and would be cut twice.
 
 ### Judgement
 
 Hovering Judgement (20271) shows the `judgement` lines of the seal the player has up
-(`C_UnitAuras.GetPlayerAuraBySpellID` over the known seals), without a prefix. No seal, or auras
-secret: no line.
+(`C_UnitAuras.GetPlayerAuraBySpellID` over the known seals), without a prefix. The description
+searched and the level used are that seal's. No seal, or auras secret: no line.
 
 ## Secret values
 

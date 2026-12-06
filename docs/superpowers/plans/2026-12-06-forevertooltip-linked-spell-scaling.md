@@ -86,3 +86,31 @@ All log under `SPELLSCALE` (`scripts/devlog.sh --tag SPELLSCALE`), which prints 
 - [ ] Log each line as today (`SPELLSCALE`), so the in-game checks read them.
 - [ ] CHANGELOG line under `## Unreleased`, for players.
 - [ ] `stylua addons template types`, `scripts/lint.sh`, commit `feat(forevertooltip): show scaling for seals and other linked spells`.
+
+## After the step review (6 December 2026)
+
+Changes the reviewers' findings led to, all in this PR:
+
+- `cast` links are narrowed (spellbook sources only, no same-kind variants, one caster per name and
+  level): 218 linked spells became 102. `ns.SpellLinks[id].level` was added to the interface.
+- A linked effect without its number in the description shows the coefficient only.
+- The generator no longer adds keys to `classSpell` while walking it, writes `SpellLinks.lua` through
+  the temp folder like the other two files, and stops when `SpellName` is empty or misshapen.
+- Judgement logs which seal it used (`SPELLSCALE judgement seal <id or none>`), so the "no seal"
+  check can be read from the devlog.
+- The de-duplication of identical lines was removed again: the narrowed links made it unnecessary,
+  and it changed seven plain spells.
+
+Non-paladin links that remain, read one by one and kept as unverified in game: Arcane Missiles
+(5 ranks), Blizzard, Rain of Fire, Hurricane, Mind Sear, Frozen Orb (channelled: coefficient only,
+as their numbers are not in the description per tick), Serpent Sting, Shadowguard, Touch of
+Weakness, Magma Totem, Penance, Lifebloom, Light's Vigil, Contingency Plan, Regeneration, and the
+procs of Nature's Grasp, Deep Freeze, Immolation Aura and Sacred Shield.
+
+Extra in-game checks:
+
+| Check | Expect |
+| --- | --- |
+| Which Seal of Righteousness rank 1 the paladin has (20154 or 21084) | 21084: Judgement works with it up. 20154 has no Judgement link in the data, so Judgement shows nothing |
+| Hover Consecration | `+4.2% SP` only |
+| Hover Judgement with no seal | `SPELLSCALE judgement seal none` |

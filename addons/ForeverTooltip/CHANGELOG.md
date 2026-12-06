@@ -3,7 +3,6 @@
 ## Unreleased
 
 - Spells whose damage or healing is done by a separate spell now get their spell power line too: seals show their proc and their Judgement ("Judgement +39.7% SP: +20 = 60-65 damage"), Judgement shows the line of the seal you have up, and Holy Shock shows both its damage and its healing. Holy Shield and Consecration are covered as well. Where the amount depends on your weapon (Seal of Righteousness, Seal of Command's proc, Holy Strike), the line shows just the percentage.
-
 - Melee abilities that deal weapon damage (Claw, Shred, Maul, Heroic Strike, Cleave, ...) now show the damage they do with your current weapon damage, e.g. Claw: "154% of 51-65 weapon damage + 41 = 119-141 damage". Abilities that use a normalized weapon speed (Sinister Strike, Backstab) and ranged shots are left out for now.
 - Your own damage, healing and shield spells now show how much of your spell power they get and how much it adds, e.g. Wrath: "+57.1% SP: +34 = 86-92 damage". For damage and healing over time the percentage is per tick and the amount is for the whole spell ("+20% SP per tick, 4 ticks: +36 = 164 healing"). Spell damage for one school only (Nature, Arcane, ...) counts for spells of that school. If the game hides your stats, the line shows just the percentage. Turn it off with "Show spell scaling in spell tooltips" in Options → AddOns → RazzhUI → Tooltip.
 - When you hover a player, their name shows in their class colour.

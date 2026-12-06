@@ -106,6 +106,7 @@ table.sort(seals)
 local function GetActiveSeal()
 	for _, sealID in ipairs(seals) do
 		local aura = C_UnitAuras.GetPlayerAuraBySpellID(sealID)
+		-- issecretvalue first: a secret value must not be compared, not even with nil.
 		if not issecretvalue(aura) and aura then
 			return sealID
 		end
@@ -113,7 +114,7 @@ local function GetActiveSeal()
 	return nil
 end
 
--- The effects the tooltip of spellID gets a line for: { spellID, spell, effect, label, minLevel } each,
+-- The effects the tooltip of spellID gets a line for: { spellID, spell, effect, label, minLevel, linked } each,
 -- the spell's own first, then those of its linked spells (Data/SpellLinks.lua) with the link's label
 -- and the linking spell's level. Also returns the spell whose description holds their numbers:
 -- spellID, or for Judgement the seal that is up.
@@ -125,7 +126,14 @@ local function GetEntries(spellID)
 			return
 		end
 		for _, effect in ipairs(spell.effects) do
-			table.insert(entries, { spellID = id, spell = spell, effect = effect, label = label, minLevel = minLevel })
+			table.insert(entries, {
+				spellID = id,
+				spell = spell,
+				effect = effect,
+				label = label,
+				minLevel = minLevel,
+				linked = id ~= spellID,
+			})
 		end
 	end
 
@@ -186,12 +194,14 @@ local function GetExpected(entries, level)
 end
 
 -- The line for one row. stat nil, or a bare effect: coefficient only. number false: the bonus without
--- talents, no total.
+-- talents, no total; for a linked spell's effect the coefficient only, because without its number in
+-- the description nothing says the coefficient is for the whole cast (Consecration's is for one tick
+-- of a count the data doesn't give).
 local function FormatRow(entry, row, stat, expected, number)
 	local effect = entry.effect
 	local ticks = SpellScaling.Ticks(entry.spell, effect)
 	local bonus, low, high
-	if stat ~= nil and not effect.bare then
+	if stat ~= nil and not effect.bare and (number or not entry.linked) then
 		local talents = 1
 		if number and expected.value > 0 then
 			talents = (number.low + number.high) / 2 / expected.value
@@ -257,6 +267,11 @@ local function AddScalingLines(tooltip, data)
 		ns.dev:LogChanged("weapon" .. spellID, weaponLine, "SPELLSCALE", spellID, weaponLine)
 	end
 	local entries, describedBy = GetEntries(spellID)
+	if spellID == JUDGEMENT then
+		-- Which seal Judgement's line came from, or that there was none (describedBy is then Judgement).
+		local seal = describedBy ~= spellID and describedBy or "none"
+		ns.dev:LogChanged("judgement", seal, "SPELLSCALE", "judgement seal", seal)
+	end
 	local rows = GetRows(entries)
 	if #rows == 0 then
 		return
@@ -272,8 +287,7 @@ local function AddScalingLines(tooltip, data)
 		found = SpellScaling.FindTooltipNumbers(GetDescription(describedBy), expected)
 	end
 
-	-- Several linked spells can come to the same line (ranks that share a name and level): once is enough.
-	local lines, shown = {}, {}
+	local lines = {}
 	for _, row in ipairs(rows) do
 		local entry = entries[row.entry]
 		local stat
@@ -285,13 +299,10 @@ local function AddScalingLines(tooltip, data)
 			end
 		end
 		local line = FormatRow(entry, row, stat, expected[row.entry], found[row.entry] or false)
-		if not shown[line] then
-			shown[line] = true
-			GameTooltip_AddColoredLine(tooltip, line, GREEN_FONT_COLOR)
-			if ns.dev.enabled then
-				-- The stat is not secret here: FormatRow just did arithmetic with it, or it is nil.
-				table.insert(lines, ("[stat %s] %s"):format(tostring(stat), line))
-			end
+		GameTooltip_AddColoredLine(tooltip, line, GREEN_FONT_COLOR)
+		if ns.dev.enabled then
+			-- The stat is not secret here: FormatRow just did arithmetic with it, or it is nil.
+			table.insert(lines, ("[stat %s] %s"):format(tostring(stat), line))
 		end
 	end
 

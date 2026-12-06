@@ -2,7 +2,7 @@
 # Generates addons/ForeverTooltip/Data/SpellCoefficients.lua, Data/WeaponSpells.lua and
 # Data/SpellLinks.lua from the Forever client's own spell data, as wago.tools publishes it (product wowf). Run it again after a game patch, with the new build:
 #
-#   scripts/spell-data.sh 1.60.1.71037
+#   scripts/spell-data.sh 1.60.1.71309
 #
 # Builds are listed at https://wago.tools/builds (product wowf). The tables used:
 #   SpellEffect        base points, per-level growth, variance, SP and AP coefficients, tick period
@@ -12,12 +12,13 @@
 #   SpellDuration      duration in milliseconds, for the number of ticks
 #   SpellCategories    melee or ranged (DefenseType), for the weapon damage spells
 #   SpellName          the spell's name, for the links (a seal's Judgement, a spell cast under the same name)
+#   SkillLineAbility   which spells are in a spellbook, for the cast links
 # Columns are found by their header names, so a reordered table still reads right; a missing column
 # stops the script.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
-[[ $# -eq 1 ]] || die "usage: scripts/spell-data.sh <build, e.g. 1.60.1.71037>"
+[[ $# -eq 1 ]] || die "usage: scripts/spell-data.sh <build, e.g. 1.60.1.71309>"
 BUILD="$1"
 [[ "$BUILD" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "not a build: $BUILD"
 OUT="$ADDONS_DIR/ForeverTooltip/Data/SpellCoefficients.lua"
@@ -27,7 +28,7 @@ LINKS_OUT="$ADDONS_DIR/ForeverTooltip/Data/SpellLinks.lua"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-for table in SpellEffect SpellClassOptions SpellLevels SpellMisc SpellDuration SpellCategories; do
+for table in SpellEffect SpellClassOptions SpellLevels SpellMisc SpellDuration SpellCategories SkillLineAbility; do
 	echo "==> Fetching $table ($BUILD)"
 	curl -fsSL -o "$TMP/$table.csv" "https://wago.tools/db2/$table/csv?build=$BUILD" ||
 		die "could not download $table for build $BUILD"
@@ -79,13 +80,33 @@ LC_ALL=C awk -F, -v build="$BUILD" -v weaponOut="$TMP/weapon.lua" -v linksOut="$
 		linked[target] = 1
 		linkTarget[++linkCount] = target; linkLabel[target] = label
 	}
+	# Where a target sorts within its line: procs, then Judgements, then casts, each by ID.
+	function linkOrder(target) {
+		return (linkLabel[target] == "proc" ? 0 : linkLabel[target] == "judgement" ? 1 : 2) * 100000000 + target
+	}
+	# Adds the spells of key (name, level, class) to the links, except where two of them have the same
+	# kinds of effect: those are variants of one spell (Lightning Shield has three), and nothing here
+	# says which one the player casts.
+	function addSame(key, label,    same, count, k, seen) {
+		count = split(sameCast[key], same, " ")
+		for (k = 1; k <= count; k++) seen[kinds[same[k]]]++
+		for (k = 1; k <= count; k++) if (seen[kinds[same[k]]] == 1) addLink(same[k], label)
+	}
+	# Text, so not split on commas: the ID is what comes before the first one, the name is the rest.
 	table == "SpellName" {
+		if (col[table, "ID"] != 1) {
+			print "error: SpellName does not start with its ID column" > "/dev/stderr"
+			failed = 1
+			exit 1
+		}
 		comma = index($0, ",")
 		id = substr($0, 1, comma - 1); name = substr($0, comma + 1)
 		gsub(/"|\r/, "", name)
 		spellName[id] = name
+		names++
 		next
 	}
+	table == "SkillLineAbility" { book[get("Spell")] = 1; next }
 	table == "SpellDuration" { duration[get("ID")] = get("Duration"); next }
 	table == "SpellClassOptions" { if (get("SpellClassSet") + 0 > 0) classSpell[get("SpellID")] = get("SpellClassSet") + 0; next }
 	table == "SpellLevels" {
@@ -105,6 +126,7 @@ LC_ALL=C awk -F, -v build="$BUILD" -v weaponOut="$TMP/weapon.lua" -v linksOut="$
 		if (get("DifficultyID") != 0) next
 		id = get("SpellID")
 		effect = get("Effect") + 0; aura = get("EffectAura") + 0
+		# school[] below comes from SpellMisc, so SpellMisc must be read before SpellEffect.
 		# Weapon damage: 31 a percentage of it, 17 and 58 an amount on top. 121 works from a normalized
 		# weapon speed, which the white damage range does not show, so those spells are left out.
 		if (effect == 31 && !(id in weaponPercent)) weaponPercent[id] = get("EffectBasePointsF")
@@ -183,6 +205,8 @@ LC_ALL=C awk -F, -v build="$BUILD" -v weaponOut="$TMP/weapon.lua" -v linksOut="$
 			}
 			if (!scaled) continue
 			inTable[id] = 1
+			# The kinds of effect the spell is written with, for addSame: " damage heal".
+			for (n = 1; n <= effects[id]; n++) if (!e[id, n, "skip"]) kinds[id] = kinds[id] " " e[id, n, "kind"]
 			ms = duration[durationIndex[id]] + 0
 			if (ms < 0) ms = 0
 			printf "\t[%d] = { school = %d, level = %d, baseLevel = %d, maxLevel = %d, duration = %d, effects = {\n", id, school[id], spellLevel[id], baseLevel[id], maxLevel[id], ms
@@ -206,10 +230,20 @@ LC_ALL=C awk -F, -v build="$BUILD" -v weaponOut="$TMP/weapon.lua" -v linksOut="$
 		# No spell at all means the tables came back empty or from another game: keep the old file.
 		if (written == 0) exit 1
 
+		# Without names there would be no judgement or cast link, and nothing else would notice.
+		if (names + 0 == 0) {
+			print "error: SpellName is empty" > "/dev/stderr"
+			exit 1
+		}
 		# Links: one line per source, "ID<tab>Lua", in no order; the shell sorts them by ID.
 		for (id in inTable) {
 			key = spellName[id] SUBSEP spellLevel[id] SUBSEP classSpell[id]
 			sameCast[key] = sameCast[key] " " id
+		}
+		# How many spellbook spells without scaling share a name, level and class: two ranks that do (Arcane
+		# Missiles) cannot both be the caster of the one spell found under that key.
+		for (id in classSpell) {
+			if ((id in book) && !(id in inTable) && spellName[id] != "" && spellLevel[id] + 0 > 0) casters[spellName[id] SUBSEP spellLevel[id] SUBSEP classSpell[id]]++
 		}
 		links = 0
 		for (id in classSpell) {
@@ -217,27 +251,24 @@ LC_ALL=C awk -F, -v build="$BUILD" -v weaponOut="$TMP/weapon.lua" -v linksOut="$
 			linked[id] = 1
 			for (k = 1; k <= held[id]; k++) {
 				target = heldBy[id, k]
-				if (classSpell[target] != classSpell[id] || spellName[target] !~ /^Judgement/) continue
+				# "in" first: reading classSpell[target] would add the target to the array being walked.
+				# Judge?ment: the client writes "Judgement"; the other spelling would drop every link.
+				if (!(target in classSpell) || classSpell[target] != classSpell[id] || spellName[target] !~ /^Judge?ment/) continue
 				if (target in inTable) addLink(target, "judgement")
-				else if (spellLevel[target] + 0 > 0) {
-					# The Judgement is itself only a marker for a spell of its name and level (Command).
-					count = split(sameCast[spellName[target] SUBSEP spellLevel[target] SUBSEP classSpell[target]], same, " ")
-					for (j = 1; j <= count; j++) addLink(same[j], "judgement")
-				}
+				# The Judgement is itself only a marker for a spell of its name and level (Command).
+				else if (spellLevel[target] + 0 > 0) addSame(spellName[target] SUBSEP spellLevel[target] SUBSEP classSpell[target], "judgement")
 			}
 			for (k = 1; k <= procs[id]; k++) {
 				target = procOf[id, k]
 				if ((target in inTable) && classSpell[target] == classSpell[id]) addLink(target, "proc")
 			}
 			# Level 0 is "no level" (talents, passives), which would tie every same-named spell together.
-			if (!(id in inTable) && spellName[id] != "" && spellLevel[id] + 0 > 0) {
-				count = split(sameCast[spellName[id] SUBSEP spellLevel[id] SUBSEP classSpell[id]], same, " ")
-				for (k = 1; k <= count; k++) addLink(same[k], "cast")
-			}
+			key = spellName[id] SUBSEP spellLevel[id] SUBSEP classSpell[id]
+			if ((id in book) && !(id in inTable) && casters[key] == 1) addSame(key, "cast")
 			if (linkCount == 0) continue
 			for (i = 2; i <= linkCount; i++) {
 				v = linkTarget[i]
-				for (j = i - 1; j >= 1 && linkTarget[j] + 0 > v + 0; j--) linkTarget[j + 1] = linkTarget[j]
+				for (j = i - 1; j >= 1 && linkOrder(linkTarget[j]) > linkOrder(v); j--) linkTarget[j + 1] = linkTarget[j]
 				linkTarget[j + 1] = v
 			}
 			line = ""
@@ -276,11 +307,9 @@ LC_ALL=C awk -F, -v build="$BUILD" -v weaponOut="$TMP/weapon.lua" -v linksOut="$
 		print weapons " weapon damage spells" > "/dev/stderr"
 		if (weapons == 0) exit 1
 	}
-' "$TMP/SpellName.csv" "$TMP/SpellDuration.csv" "$TMP/SpellClassOptions.csv" "$TMP/SpellLevels.csv" "$TMP/SpellMisc.csv" "$TMP/SpellCategories.csv" "$TMP/SpellEffect.csv" >"$TMP/out.lua"
+' "$TMP/SpellName.csv" "$TMP/SkillLineAbility.csv" "$TMP/SpellDuration.csv" "$TMP/SpellClassOptions.csv" "$TMP/SpellLevels.csv" "$TMP/SpellMisc.csv" "$TMP/SpellCategories.csv" "$TMP/SpellEffect.csv" >"$TMP/out.lua"
 
 mkdir -p "$(dirname "$OUT")"
-mv "$TMP/out.lua" "$OUT"
-mv "$TMP/weapon.lua" "$WEAPON_OUT"
 {
 	cat <<EOF
 local _, ns = ...
@@ -292,12 +321,18 @@ local _, ns = ...
 --   judgement  a dummy aura of the spell holds its ID (or that of a marker with its name and level),
 --              and its name starts with "Judgement" (a seal)
 --   proc       an aura of the spell triggers it
---   cast       the spell has no scaling of its own, and this one has its name and (non-zero) level
---              (Holy Shock)
+--   cast       the spell is in a spellbook and has no scaling of its own, and this one has its name
+--              and (non-zero) level
+--              (Holy Shock); left out when two such spells have the same kinds of effect, or when
+--              another spellbook spell without scaling shares that name and level
 -- stylua: ignore
 ns.SpellLinks = {
 EOF
 	sort -n "$TMP/links.body" | cut -f2-
 	echo "}"
-} >"$LINKS_OUT"
+} >"$TMP/links.lua"
+
+mv "$TMP/out.lua" "$OUT"
+mv "$TMP/weapon.lua" "$WEAPON_OUT"
+mv "$TMP/links.lua" "$LINKS_OUT"
 echo "==> Wrote $OUT, $WEAPON_OUT and $LINKS_OUT"

@@ -1,0 +1,88 @@
+# ForeverTooltip Linked Spell Scaling Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Spell tooltips of spells whose numbers live in another spell (seals, Holy Shock, Consecration, Judgement) get the spell scaling line.
+
+**Architecture:** `scripts/spell-data.sh` writes a third generated file, `Data/SpellLinks.lua`, and a few more effects (some flagged `bare`) into `Data/SpellCoefficients.lua`. `SpellLine.lua` turns the hovered spell's own effects and its linked spells' effects into one list of rows; `Logic/SpellScaling.lua` gains the pure helpers.
+
+**Tech Stack:** bash + awk (generator), Lua 5.1 (addon). No automated tests exist for addon code: each task is checked by `scripts/lint.sh`, by reading the generated data, and in game.
+
+**Spec:** `docs/superpowers/specs/2026-12-06-forevertooltip-linked-spell-scaling-design.md`
+
+## Global Constraints
+
+- One PR, `feat(forevertooltip)`. No SavedVariables, settings or TOC metadata change beyond the new file line.
+- Generated files are never edited by hand.
+- Nothing compares or calculates with a secret value.
+- A `bare` effect never shows a bonus or a total.
+- Build for the data: `1.60.1.71309`.
+
+## Review Focus
+
+1. A link rule that fires for another class and puts a wrong line on a tooltip (read the whole generated `SpellLinks.lua`, not only the paladin entries).
+2. A linked effect taking a description number that belongs to another effect (Seal of Fury has "30 sec", "9", "100%", "40 to 45", "3 sec").
+3. A spell that is both in `SpellCoefficients` and has links showing the same effect twice.
+4. Judgement hovered with no seal, or with auras secret in combat: no line and no error.
+5. The low-level cut of a linked effect (higher of the two levels): unverified against the server.
+
+## Step reviewers
+
+Core four, plus the **shell reviewer** (`scripts/spell-data.sh`).
+
+## In-game checks (none run yet)
+
+All log under `SPELLSCALE` (`scripts/devlog.sh --tag SPELLSCALE`), which prints the spell ID and its lines.
+
+| Check | Expect |
+| --- | --- |
+| Hover Holy Light on the paladin with the module on | `647 ... +55.3% SP: ... healing` |
+| Hover Seal of Fury rank 2 (1311656) | an `On hit` line ending `= 9 damage` at 0 spell power and a `Judgement` line ending `= 40-45 damage` |
+| Hover Judgement with Seal of Fury up, then with no seal | the Judgement line; then no `20271` line |
+| Hover Seal of Righteousness, Holy Strike | coefficient only, no `=` |
+| Compare a Judgement of Fury hit in the combat log with the line | the hit is inside the line's range (checks the client coefficient and the level cut) |
+
+---
+
+### Task 1: Generator writes the links and the extra effects
+
+**Files:**
+- Modify: `scripts/spell-data.sh`
+- Create (generated): `addons/ForeverTooltip/Data/SpellLinks.lua`
+- Regenerated: `addons/ForeverTooltip/Data/SpellCoefficients.lua`, `Data/WeaponSpells.lua`
+- Modify: `addons/ForeverTooltip/ForeverTooltip.toc` (add `Data/SpellLinks.lua` after `Data/WeaponSpells.lua`)
+
+**Interfaces — produces:**
+- `ns.SpellCoefficients[id].effects[n].bare` (`true` or absent).
+- `ns.SpellLinks[sourceID] = { { spell = targetID, label = "hit" | "judgement" | "cast" }, ... }`, targets in ID order, every target a key of `ns.SpellCoefficients`.
+
+- [ ] Fetch `SpellName` too (its own download, outside the "no quoted fields" check: ID is the text before the first comma, the name is the rest without quotes).
+- [ ] Effects, per the spec's "Data" section: aura 43 → `damage`; aura 4 with `0 < sp < 1` and no trigger spell → `damage`, `bare`; effects 31/17/58/121 with `0 < sp < 1` on a non-physical spell → `damage`, `bare`. Record every aura effect's trigger spell and every aura-4 effect's integer base points for the links.
+- [ ] Links, in the `END` block after the set of written spells is known, by the spec's three rules; `judgement` beats `hit` for one target; a source never links to itself; source and target share `SpellClassSet`.
+- [ ] Run `scripts/spell-data.sh 1.60.1.71309`. Check: `[1311656]` links to 1311654 (`hit`) and 1311655 (`judgement`); `[1311606]` to 1311604 and 1311605 (`cast`); `[21084]` has a `bare` effect; then read every non-paladin link and effect the change added and rule on each.
+- [ ] `scripts/lint.sh`, commit `feat(forevertooltip,scripts): generate spell links and bare effects`.
+
+### Task 2: Pure helpers
+
+**Files:** Modify `addons/ForeverTooltip/Logic/SpellScaling.lua`, `addons/ForeverTooltip/Core.lua` (strings).
+
+**Interfaces — produces:**
+- `ns.SpellScaling.Coefficient(spell, effect, minLevel)`: `minLevel` (optional number) raises the level used for the low-level cut to `math.max(spell.level, minLevel)`; a spell level of 0 still means no cut.
+- `ns.SpellScaling.FormatLine(kind, coefficient, ticks, bonus, total, totalHigh, attackPower, label)`: `label` is `"hit"`, `"judgement"` or nil; prefixes `L.SCALING_LABEL_HIT = "On hit "` / `L.SCALING_LABEL_JUDGEMENT = "Judgement "`.
+
+- [ ] Implement both; existing callers keep working with the new arguments nil.
+- [ ] Check by reading: Wrath rank 1 (level 1) still gives 0.2875 × its coefficient; a level-1 target with `minLevel` 18 gives 0.925 ×.
+- [ ] `scripts/lint.sh`, commit `feat(forevertooltip): label linked scaling lines`.
+
+### Task 3: Linked rows, Judgement
+
+**Files:** Modify `addons/ForeverTooltip/SpellLine.lua`, `addons/ForeverTooltip/CHANGELOG.md`.
+
+**Interfaces — consumes:** Task 1's tables, Task 2's functions.
+
+- [ ] Replace `GetScaledEffects` / `GetExpected` with one list of entries `{ spell, effect, label, minLevel }`: the hovered spell's own effects (when it is in `ns.SpellCoefficients`), then each link's target effects (`label` nil for `cast`). `expected[i]` and `found[i]` are indexed by entry. The description searched is always the hovered spell's.
+- [ ] A `bare` entry: `FormatLine` with the coefficient only, whatever the stats.
+- [ ] Judgement (`20271`): its links are the `judgement` links of the first seal in `ns.SpellLinks` for which `C_UnitAuras.GetPlayerAuraBySpellID(sealID)` returns a non-secret table, shown with `label` nil. The seal list is built once at load. The description searched is the seal's (`GetDescription(sealID)`).
+- [ ] Log each line as today (`SPELLSCALE`), so the in-game checks read them.
+- [ ] CHANGELOG line under `## Unreleased`, for players.
+- [ ] `stylua addons template types`, `scripts/lint.sh`, commit `feat(forevertooltip): show scaling for seals and other linked spells`.

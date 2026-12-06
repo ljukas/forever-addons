@@ -37,7 +37,7 @@ All log under `SPELLSCALE` (`scripts/devlog.sh --tag SPELLSCALE`), which prints 
 | Check | Expect |
 | --- | --- |
 | Hover Holy Light on the paladin with the module on | `647 ... +55.3% SP: ... healing` |
-| Hover Seal of Fury rank 2 (1311656) | an `On hit` line ending `= 9 damage` at 0 spell power and a `Judgement` line ending `= 40-45 damage` |
+| Hover Seal of Fury rank 2 (1311656) | a `Proc` line ending `= 9 damage` at 0 spell power and a `Judgement` line ending `= 40-45 damage` |
 | Hover Judgement with Seal of Fury up, then with no seal | the Judgement line; then no `20271` line |
 | Hover Seal of Righteousness, Holy Strike | coefficient only, no `=` |
 | Compare a Judgement of Fury hit in the combat log with the line | the hit is inside the line's range (checks the client coefficient and the level cut) |
@@ -54,12 +54,12 @@ All log under `SPELLSCALE` (`scripts/devlog.sh --tag SPELLSCALE`), which prints 
 
 **Interfaces — produces:**
 - `ns.SpellCoefficients[id].effects[n].bare` (`true` or absent).
-- `ns.SpellLinks[sourceID] = { { spell = targetID, label = "hit" | "judgement" | "cast" }, ... }`, targets in ID order, every target a key of `ns.SpellCoefficients`.
+- `ns.SpellLinks[sourceID] = { { spell = targetID, label = "proc" | "judgement" | "cast" }, ... }`, targets in ID order, every target a key of `ns.SpellCoefficients`.
 
 - [ ] Fetch `SpellName` too (its own download, outside the "no quoted fields" check: ID is the text before the first comma, the name is the rest without quotes).
 - [ ] Effects, per the spec's "Data" section: aura 43 → `damage`; aura 4 with `0 < sp < 1` and no trigger spell → `damage`, `bare`; effects 31/17/58/121 with `0 < sp < 1` on a non-physical spell → `damage`, `bare`. Record every aura effect's trigger spell and every aura-4 effect's integer base points for the links.
-- [ ] Links, in the `END` block after the set of written spells is known, by the spec's three rules; `judgement` beats `hit` for one target; a source never links to itself; source and target share `SpellClassSet`.
-- [ ] Run `scripts/spell-data.sh 1.60.1.71309`. Check: `[1311656]` links to 1311654 (`hit`) and 1311655 (`judgement`); `[1311606]` to 1311604 and 1311605 (`cast`); `[21084]` has a `bare` effect; then read every non-paladin link and effect the change added and rule on each.
+- [ ] Links, in the `END` block after the set of written spells is known, by the spec's three rules; `judgement` beats `proc` for one target; a source never links to itself; source and target share `SpellClassSet`.
+- [ ] Run `scripts/spell-data.sh 1.60.1.71309`. Check: `[1311656]` links to 1311654 (`proc`) and 1311655 (`judgement`); `[1311606]` to 1311604 and 1311605 (`cast`); `[21084]` has a `bare` effect; then read every non-paladin link and effect the change added and rule on each.
 - [ ] `scripts/lint.sh`, commit `feat(forevertooltip,scripts): generate spell links and bare effects`.
 
 ### Task 2: Pure helpers
@@ -68,7 +68,7 @@ All log under `SPELLSCALE` (`scripts/devlog.sh --tag SPELLSCALE`), which prints 
 
 **Interfaces — produces:**
 - `ns.SpellScaling.Coefficient(spell, effect, minLevel)`: `minLevel` (optional number) raises the level used for the low-level cut to `math.max(spell.level, minLevel)`; a spell level of 0 still means no cut.
-- `ns.SpellScaling.FormatLine(kind, coefficient, ticks, bonus, total, totalHigh, attackPower, label)`: `label` is `"hit"`, `"judgement"` or nil; prefixes `L.SCALING_LABEL_HIT = "On hit "` / `L.SCALING_LABEL_JUDGEMENT = "Judgement "`.
+- `ns.SpellScaling.FormatLine(kind, coefficient, ticks, bonus, total, totalHigh, attackPower, label)`: `label` is `"proc"`, `"judgement"` or nil; prefixes `L.SCALING_LABEL_PROC = "Proc "` / `L.SCALING_LABEL_JUDGEMENT = "Judgement "`.
 
 - [ ] Implement both; existing callers keep working with the new arguments nil.
 - [ ] Check by reading: Wrath rank 1 (level 1) still gives 0.2875 × its coefficient; a level-1 target with `minLevel` 18 gives 0.925 ×.

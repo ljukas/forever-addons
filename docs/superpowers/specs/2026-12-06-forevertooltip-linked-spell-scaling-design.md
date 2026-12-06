@@ -52,20 +52,20 @@ else.
 
 And one full effect: **proc trigger damage** (aura 43, Holy Shield), kind `damage`.
 
-`SpellLinks.lua`, `[spellID] = { { spell = targetID, label = "hit" | "judgement" | "cast" }, ... }`,
+`SpellLinks.lua`, `[spellID] = { { spell = targetID, label = "proc" | "judgement" | "cast" }, ... }`,
 targets always present in `SpellCoefficients`, same class set as the source:
 
-- `hit`: an aura effect of the source names the target as its trigger spell.
+- `proc`: a proc or dummy aura effect of the source names the target as its trigger spell.
 - `judgement`: a dummy aura effect of the source holds the target's ID as its base points, and the
-  target's name starts with "Judgement". Wins over `hit` for the same target.
-- `cast`: the source has no scaled effect of its own, and the target has the same name and the same
+  target's name starts with "Judgement". Wins over `proc` for the same target. A Judgement that is itself only a marker resolves to the spell of its name and level.
+- `cast`: the source has no scaled effect of its own, and the target has the same name and the same (non-zero)
   spell level (Holy Shock's damage and heal, Consecration).
 
 The data is regenerated for build 1.60.1.71309.
 
 ### Line
 
-A linked effect gets the usual line with a prefix: `On hit +9.3% SP: +2 = 11 damage`,
+A linked effect gets the usual line with a prefix: `Proc +9.3% SP: +2 = 11 damage`,
 `Judgement +42.9% SP: +9 = 49-54 damage`. `cast` links have no prefix. The description searched for
 the effect's number is the hovered spell's. A `bare` effect shows `+10% SP` only.
 

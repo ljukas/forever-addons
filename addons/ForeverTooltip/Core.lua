@@ -49,6 +49,10 @@ ns.L = {
 	SCALING_DAMAGE = "damage",
 	SCALING_HEAL = "healing",
 	SCALING_ABSORB = "absorbed",
+	-- Before the line of an effect that belongs to a linked spell (Data/SpellLinks.lua):
+	-- "Judgement +42.9% SP: +9 = 49-54 damage".
+	SCALING_LABEL_PROC = "Proc ",
+	SCALING_LABEL_JUDGEMENT = "Judgement ",
 	-- The weapon damage line: "154% of 51-65 weapon damage + 41 = 119-141 damage".
 	SCALING_WEAPON = "%d-%d weapon damage",
 	SCALING_WEAPON_PERCENT = "%d%% of ",

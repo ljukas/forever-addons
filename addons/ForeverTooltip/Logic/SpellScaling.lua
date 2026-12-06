@@ -24,13 +24,21 @@ local UNITS = { "^%s*%%", "^%s*sec", "^%s*min", "^%s*hour", "^%s*hr", "^%s*yard"
 
 -- The spell power coefficient of effect: the client's, after the low-level cut; 0 for physical spells.
 -- A spell level of 0 means the data has no level for the spell, so it gets no cut.
-function ns.SpellScaling.Coefficient(spell, effect)
+--
+-- minLevel (optional) is the level of the spell that owns this one (Data/SpellLinks.lua): a seal's
+-- proc sits at level 1 in the data whatever rank of the seal casts it, so the cut goes by the higher
+-- of the two. Not checked against the server yet.
+function ns.SpellScaling.Coefficient(spell, effect, minLevel)
 	if spell.school == PHYSICAL then
 		return 0
 	end
 	local coefficient = effect.sp
-	if spell.level > 0 and spell.level < LOW_LEVEL then
-		coefficient = coefficient * math.max(0, 1 - (LOW_LEVEL - spell.level) * LOW_LEVEL_PENALTY)
+	local level = spell.level
+	if level > 0 and minLevel and minLevel > level then
+		level = minLevel
+	end
+	if level > 0 and level < LOW_LEVEL then
+		coefficient = coefficient * math.max(0, 1 - (LOW_LEVEL - level) * LOW_LEVEL_PENALTY)
 	end
 	return coefficient
 end
@@ -171,6 +179,12 @@ local KIND = {
 	absorb = L.SCALING_ABSORB,
 }
 
+-- What goes before the line of a linked spell's effect, by the link's label ("cast" has none).
+local LABEL = {
+	proc = L.SCALING_LABEL_PROC,
+	judgement = L.SCALING_LABEL_JUDGEMENT,
+}
+
 -- "+57.1%": a percentage with at most one decimal.
 local function FormatPercent(coefficient)
 	local text = ("%.1f"):format(coefficient * 100):gsub("%.0$", "")
@@ -179,9 +193,11 @@ end
 
 -- The line's text: the coefficient (per tick, with the tick count, for a periodic effect), then what
 -- it adds over the whole cast when bonus is given, then the resulting total (a range when totalHigh
--- differs) when total is given. attackPower labels the coefficient AP instead of SP.
-function ns.SpellScaling.FormatLine(kind, coefficient, ticks, bonus, total, totalHigh, attackPower)
+-- differs) when total is given. attackPower labels the coefficient AP instead of SP. label (optional)
+-- is a link's label, for the prefix: "Judgement +42.9% SP".
+function ns.SpellScaling.FormatLine(kind, coefficient, ticks, bonus, total, totalHigh, attackPower, label)
 	local text = (attackPower and L.SCALING_AP or L.SCALING_SP):format(FormatPercent(coefficient))
+	text = (label and LABEL[label] or "") .. text
 	if ticks > 1 then
 		text = text .. L.SCALING_TICKS:format(ticks)
 	end

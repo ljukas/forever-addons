@@ -1,6 +1,6 @@
 # RazzhUICooldowns: profession cooldowns across characters
 
-Date: 2026-12-07 · Status: draft, awaiting approval · Addon: RazzhUICooldowns (new module)
+Date: 2026-12-07 · Status: approved · Addon: RazzhUICooldowns (new module)
 
 ## Intent
 

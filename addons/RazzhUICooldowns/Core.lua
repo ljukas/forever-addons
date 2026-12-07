@@ -30,6 +30,7 @@ end
 ns.L = {
 	TITLE = "Profession Cooldowns",
 	READY = "Ready",
+	GROUP_TRANSMUTE = "Transmute",
 }
 
 -- Modules register setup that needs RazzhUICooldownsDB. It runs in TOC order once the

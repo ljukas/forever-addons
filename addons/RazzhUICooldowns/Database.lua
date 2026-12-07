@@ -10,9 +10,14 @@ local ADDON_NAME, ns = ...
 --                name is the client's name for an ungrouped spell or item, kept so another
 --                character can draw the row before the client has loaded it.
 --   added      = { ["spell:12345"] = true, ["item:6789"] = true }, the user's own IDs
---   hidden     = { ["Name-Surname|rowKey"] = true }, rows the user removed from the list
+--                The name in "group:<name>" is a fixed internal ID from Data.lua, never a
+--                translated string.
+--   hidden     = { ["Name-Surname|rowKey"] = true }, rows the user removed from the list. Built
+--                only by ns.DB.HiddenKey; a name can't hold "|", so the first "|" splits it.
 --   frame      = { [layoutKey] = { point = string, x = number, y = number } }, owned by
---                EditMode.lua. layoutKey is the Edit Mode layout's name, as RazzhUIQuestXP's text.
+--                EditMode.lua. layoutKey is the Edit Mode layout's name; for a character-specific
+--                layout it is "<layout name> @ <Name-Surname>", since characters can each have a
+--                layout of the same name. The preset layouts are shared by every character.
 -- Nothing is stored for the current character while its surname is missing or secret.
 
 ns.DB = {}
@@ -29,11 +34,33 @@ local migrations = {
 	end,
 }
 
+-- Brings db up to DB_VERSION. False for data from a newer version of the addon (or a version that
+-- isn't a number): it is left alone, and the caller must not read or write it.
 function ns.DB.Migrate(db)
-	-- Data from a newer version of the addon is left alone rather than downgraded.
-	for version = (db.version or 0) + 1, DB_VERSION do
+	local current = db.version or 0
+	if type(current) ~= "number" or current > DB_VERSION then
+		return false
+	end
+	for version = current + 1, DB_VERSION do
 		migrations[version](db)
 		db.version = version
+	end
+	return true
+end
+
+-- The key in db.hidden for one character's row.
+function ns.DB.HiddenKey(characterKey, rowKey)
+	return characterKey .. "|" .. rowKey
+end
+
+-- Drops a character: its rows and its hidden keys.
+function ns.DB.Forget(characterKey)
+	ns.db.characters[characterKey] = nil
+	local prefix = characterKey .. "|"
+	for key in pairs(ns.db.hidden) do
+		if key:sub(1, #prefix) == prefix then
+			ns.db.hidden[key] = nil
+		end
 	end
 end
 
@@ -61,9 +88,12 @@ function ns.DB.Character()
 		return nil
 	end
 	local character = ns.db.characters[key]
-	if not character then
-		character = { cooldowns = {} }
+	if type(character) ~= "table" then
+		character = {}
 		ns.db.characters[key] = character
+	end
+	if type(character.cooldowns) ~= "table" then
+		character.cooldowns = {}
 	end
 	local classFile = select(2, UnitClass("player"))
 	if type(classFile) == "string" and not issecretvalue(classFile) then

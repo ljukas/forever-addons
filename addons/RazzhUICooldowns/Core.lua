@@ -43,7 +43,13 @@ end
 EventUtil.ContinueOnAddOnLoaded(ADDON_NAME, function()
 	RazzhUICooldownsDB = RazzhUICooldownsDB or {}
 	ns.db = RazzhUICooldownsDB
-	ns.DB.Migrate(ns.db)
+	if not ns.DB.Migrate(ns.db) then
+		-- Saved by a newer version of the addon: this session works on a table of its own that is
+		-- never saved, so the newer data stays as it is.
+		ns.log("LOADED", "newer db", tostring(ns.db.version))
+		ns.db = {}
+		ns.DB.Migrate(ns.db)
+	end
 
 	for _, func in ipairs(initializers) do
 		func()

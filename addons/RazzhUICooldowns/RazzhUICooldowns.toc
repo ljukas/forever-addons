@@ -20,3 +20,7 @@ Core.lua
 Database.lua
 Data.lua
 Reader.lua
+Tracker.lua
+#@do-not-package@
+Dev\Probe.lua
+#@end-do-not-package@

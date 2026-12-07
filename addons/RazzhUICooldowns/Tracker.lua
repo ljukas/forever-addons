@@ -1,0 +1,119 @@
+local ADDON_NAME, ns = ...
+
+-- Reads every entry's cooldown from the client and keeps this character's rows in ns.db. Only an
+-- active reading (ns.Reader) changes a stored end; any other outcome leaves it alone. Tags:
+--   READ  a row's end moved by more than MOVED_SECONDS, or a reading the client keeps secret
+--   ROW   a row created
+-- A character without a Name-Surname key yet reads nothing and stores nothing.
+
+ns.Tracker = {}
+
+-- An end that moves by no more than this is the same cooldown read again (rounding, clock drift).
+local MOVED_SECONDS = 2
+
+local listeners = {}
+
+-- func() runs after every read pass.
+function ns.Tracker.OnChanged(func)
+	table.insert(listeners, func)
+end
+
+function ns.Tracker.Changed()
+	for _, func in ipairs(listeners) do
+		func()
+	end
+end
+
+-- The end an entry's reading gives, or nil. Logs (dev only) a reading the client keeps secret.
+local function ReadEntry(entry, now, serverNow)
+	if entry.kind == "spell" then
+		local info = C_Spell.GetSpellCooldown(entry.id)
+		if ns.dev.enabled and type(info) == "table" and info.isActive and info.isEnabled then
+			if issecretvalue(info.startTime) or issecretvalue(info.duration) then
+				ns.dev:LogOnce("secret:" .. entry.id, "READ", ns.Data.Key(entry.kind, entry.id), "secret")
+			end
+		end
+		return ns.Reader.Spell(info, now, serverNow)
+	end
+	local startTime, duration, enable = C_Container.GetItemCooldown(entry.id)
+	if ns.dev.enabled and (issecretvalue(startTime) or issecretvalue(duration) or issecretvalue(enable)) then
+		ns.dev:LogOnce("secret:" .. entry.id, "READ", ns.Data.Key(entry.kind, entry.id), "secret")
+	end
+	return ns.Reader.Item(startTime, duration, enable, now, serverNow)
+end
+
+function ns.Tracker.Read()
+	local characterKey = ns.CharacterKey()
+	local character = ns.DB.Character()
+	if not characterKey or not character then
+		return
+	end
+
+	local now, serverNow = GetTime(), GetServerTime()
+	-- rowKey = { endsAt = latest end this pass, entry = the entry that gave it }
+	local found = {}
+	for _, entry in ipairs(ns.Data.Entries()) do
+		local endsAt = ReadEntry(entry, now, serverNow)
+		if endsAt then
+			local rowKey = ns.Data.RowKey(entry)
+			local best = found[rowKey]
+			if not best or endsAt > best.endsAt then
+				found[rowKey] = { endsAt = endsAt, entry = entry }
+			end
+		end
+	end
+
+	for rowKey, best in pairs(found) do
+		local existing = character.cooldowns[rowKey]
+		local isNew = type(existing) ~= "table"
+		local previous = not isNew and existing.endsAt or nil
+		local name
+		if not best.entry.group then
+			-- Keep the stored name when the client can't give one right now.
+			name = ns.Data.Name(best.entry) or (not isNew and existing.name) or nil
+		end
+		character.cooldowns[rowKey] = { endsAt = best.endsAt, name = name }
+		if isNew then
+			-- A row the user hid and that is created again is wanted again.
+			ns.db.hidden[ns.DB.HiddenKey(characterKey, rowKey)] = nil
+			ns.log("ROW", characterKey, rowKey, "endsAt", best.endsAt, "in", best.endsAt - serverNow)
+		end
+		if isNew or type(previous) ~= "number" or math.abs(best.endsAt - previous) > MOVED_SECONDS then
+			ns.dev:LogChanged(
+				characterKey .. "|" .. rowKey,
+				best.endsAt,
+				"READ",
+				characterKey,
+				rowKey,
+				"endsAt",
+				best.endsAt,
+				"was",
+				previous
+			)
+		end
+	end
+
+	ns.Tracker.Changed()
+end
+
+-- Cooldown events come in bursts: one read per frame is enough.
+local pending = false
+
+local function ScheduleRead()
+	if pending then
+		return
+	end
+	pending = true
+	C_Timer.After(0, function()
+		pending = false
+		ns.Tracker.Read()
+	end)
+end
+
+ns.OnInitialize(function()
+	local frame = CreateFrame("Frame")
+	frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+	frame:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+	frame:RegisterEvent("BAG_UPDATE_COOLDOWN")
+	frame:SetScript("OnEvent", ScheduleRead)
+end)

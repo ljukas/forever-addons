@@ -25,7 +25,6 @@ Rows.lua
 List.lua
 EditMode.lua
 Options.xml
-Options.lua
 #@do-not-package@
 Dev\Probe.lua
 #@end-do-not-package@

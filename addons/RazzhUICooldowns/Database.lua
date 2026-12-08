@@ -24,27 +24,32 @@ ns.DB = {}
 
 local DB_VERSION = 1
 
-local migrations = {
-	[1] = function(db)
-		for _, field in ipairs({ "characters", "added", "hidden", "frame" }) do
-			if type(db[field]) ~= "table" then
-				db[field] = {}
-			end
+-- The four top-level tables every reader of the DB relies on.
+local function EnsureTables(db)
+	for _, field in ipairs({ "characters", "added", "hidden", "frame" }) do
+		if type(db[field]) ~= "table" then
+			db[field] = {}
 		end
-	end,
+	end
+end
+
+local migrations = {
+	[1] = EnsureTables,
 }
 
--- Brings db up to DB_VERSION. False for data from a newer version of the addon (or a version that
--- isn't a number): it is left alone, and the caller must not read or write it.
+-- Brings db up to DB_VERSION and makes sure its top-level tables exist on every load. False for
+-- data from a newer version of the addon (or a version that isn't a whole number): it is left
+-- alone, and the caller must not read or write it.
 function ns.DB.Migrate(db)
 	local current = db.version or 0
-	if type(current) ~= "number" or current > DB_VERSION then
+	if type(current) ~= "number" or current % 1 ~= 0 or current > DB_VERSION then
 		return false
 	end
 	for version = current + 1, DB_VERSION do
 		migrations[version](db)
 		db.version = version
 	end
+	EnsureTables(db)
 	return true
 end
 

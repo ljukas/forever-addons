@@ -21,8 +21,9 @@ local function RowName(rowKey, cooldown)
 end
 
 local function Before(a, b)
-	if a.remaining ~= b.remaining then
-		return a.remaining < b.remaining
+	-- By end, not by the clamped remaining time: ready rows come first, the longest ready first.
+	if a.endsAt ~= b.endsAt then
+		return a.endsAt < b.endsAt
 	end
 	if a.name ~= b.name then
 		return a.name < b.name

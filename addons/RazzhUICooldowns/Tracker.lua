@@ -24,20 +24,26 @@ function ns.Tracker.Changed()
 	end
 end
 
+-- Dev only: a reading the client keeps secret, once per entry (a spell and an item can share an ID).
+local function LogSecret(entry)
+	local key = ns.Data.Key(entry.kind, entry.id)
+	ns.dev:LogOnce("secret:" .. key, "READ", key, "secret", "combat", InCombatLockdown())
+end
+
 -- The end an entry's reading gives, or nil. Logs (dev only) a reading the client keeps secret.
 local function ReadEntry(entry, now, serverNow)
 	if entry.kind == "spell" then
 		local info = C_Spell.GetSpellCooldown(entry.id)
 		if ns.dev.enabled and type(info) == "table" and info.isActive and info.isEnabled then
 			if issecretvalue(info.startTime) or issecretvalue(info.duration) then
-				ns.dev:LogOnce("secret:" .. entry.id, "READ", ns.Data.Key(entry.kind, entry.id), "secret")
+				LogSecret(entry)
 			end
 		end
 		return ns.Reader.Spell(info, now, serverNow)
 	end
 	local startTime, duration, enable = C_Container.GetItemCooldown(entry.id)
 	if ns.dev.enabled and (issecretvalue(startTime) or issecretvalue(duration) or issecretvalue(enable)) then
-		ns.dev:LogOnce("secret:" .. entry.id, "READ", ns.Data.Key(entry.kind, entry.id), "secret")
+		LogSecret(entry)
 	end
 	return ns.Reader.Item(startTime, duration, enable, now, serverNow)
 end
@@ -73,9 +79,22 @@ function ns.Tracker.Read()
 			-- Keep the stored name when the client can't give one right now.
 			name = ns.Data.Name(best.entry) or (not isNew and existing.name) or nil
 		end
-		character.cooldowns[rowKey] = { endsAt = best.endsAt, name = name }
-		if isNew or previous ~= best.endsAt then
+		local previousName = not isNew and existing.name or nil
+		-- Stored (and the list redrawn) only for a new row, a new name or an end that really moved:
+		-- GetServerTime's whole seconds make an unchanged end read +-1 s now and then.
+		if
+			isNew
+			or name ~= previousName
+			or type(previous) ~= "number"
+			or math.abs(best.endsAt - previous) > MOVED_SECONDS
+		then
+			character.cooldowns[rowKey] = { endsAt = best.endsAt, name = name }
 			changed = true
+		end
+		if ns.dev.enabled then
+			-- Once per row and session, so an end that is unchanged after a restart has a line too.
+			local stored = character.cooldowns[rowKey].endsAt
+			ns.dev:LogOnce(characterKey .. "|" .. rowKey, "READ", characterKey, rowKey, "endsAt", stored, "first read")
 		end
 		if isNew then
 			-- A row the user hid and that is created again is wanted again.

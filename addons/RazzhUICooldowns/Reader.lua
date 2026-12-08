@@ -32,9 +32,13 @@ local function EndsAt(startTime, duration, now, serverNow)
 	-- A cooldown that started before this session can't have a start on the session clock, which
 	-- begins at 0: the client hands it over as a 32-bit count of milliseconds that has wrapped
 	-- round, so it reads as far in the future (seen in game, 8 Dec 2026: start 4081605.382 with
-	-- GetTime() at 864.811). A start can never be later than now, so such a start is unwrapped.
-	if startTime > now then
+	-- GetTime() at 864.811). A start is never far from now in either direction, so one more than
+	-- half the range away is unwrapped by a whole range. A start a few ms after now (GetTime is
+	-- cached per frame) is left as it is.
+	if startTime - now > WRAP_SECONDS / 2 then
 		startTime = startTime - WRAP_SECONDS
+	elseif now - startTime > WRAP_SECONDS / 2 then
+		startTime = startTime + WRAP_SECONDS
 	end
 	local endsAt = math.floor(serverNow + (startTime + duration - now) + 0.5)
 	if endsAt <= serverNow then

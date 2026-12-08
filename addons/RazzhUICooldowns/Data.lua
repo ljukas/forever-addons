@@ -129,7 +129,12 @@ ns.OnInitialize(function()
 	end
 	for _, entry in ipairs(ns.Data.BUILTIN) do
 		local key = ns.Data.Key(entry.kind, entry.id)
-		local name = entry.kind == "spell" and C_Spell.GetSpellName(entry.id) or C_Item.GetItemNameByID(entry.id)
+		local name
+		if entry.kind == "spell" then
+			name = C_Spell.GetSpellName(entry.id)
+		else
+			name = C_Item.GetItemNameByID(entry.id)
+		end
 		ns.dev:LogOnce(key, "DATA", key, name or "unknown")
 	end
 end)

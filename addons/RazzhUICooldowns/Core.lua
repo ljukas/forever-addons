@@ -6,6 +6,7 @@ local ADDON_NAME, ns = ...
 --   LOADED          Core.lua
 --   DATA            Data.lua
 --   READ, ROW       Tracker.lua
+--   LIST            List.lua
 --   SAVE, EDITMODE  EditMode.lua
 --   OPTIONS         Options.lua
 --   PROBE           Dev/Probe.lua

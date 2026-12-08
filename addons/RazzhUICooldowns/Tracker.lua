@@ -13,7 +13,7 @@ local MOVED_SECONDS = 2
 
 local listeners = {}
 
--- func() runs after every read pass.
+-- func() runs after a read pass that created a row or moved a row's end.
 function ns.Tracker.OnChanged(func)
 	table.insert(listeners, func)
 end
@@ -63,6 +63,7 @@ function ns.Tracker.Read()
 		end
 	end
 
+	local changed = false
 	for rowKey, best in pairs(found) do
 		local existing = character.cooldowns[rowKey]
 		local isNew = type(existing) ~= "table"
@@ -73,6 +74,9 @@ function ns.Tracker.Read()
 			name = ns.Data.Name(best.entry) or (not isNew and existing.name) or nil
 		end
 		character.cooldowns[rowKey] = { endsAt = best.endsAt, name = name }
+		if isNew or previous ~= best.endsAt then
+			changed = true
+		end
 		if isNew then
 			-- A row the user hid and that is created again is wanted again.
 			ns.db.hidden[ns.DB.HiddenKey(characterKey, rowKey)] = nil
@@ -101,7 +105,10 @@ function ns.Tracker.Read()
 		ns.dev:LogChanged("pass", count, "READ", "pass found", count)
 	end
 
-	ns.Tracker.Changed()
+	-- Cooldown events are frequent in combat; the list is redrawn only when a row is new or moved.
+	if changed then
+		ns.Tracker.Changed()
+	end
 end
 
 -- Seconds after PLAYER_ENTERING_WORLD at which the cooldowns are read again.

@@ -93,8 +93,19 @@ function ns.Tracker.Read()
 		end
 	end
 
+	if ns.dev.enabled then
+		local count = 0
+		for _ in pairs(found) do
+			count = count + 1
+		end
+		ns.dev:LogChanged("pass", count, "READ", "pass found", count)
+	end
+
 	ns.Tracker.Changed()
 end
+
+-- Seconds after PLAYER_ENTERING_WORLD at which the cooldowns are read again.
+local LOGIN_READS = { 3, 10, 30 }
 
 -- Cooldown events come in bursts: one read per frame is enough.
 local pending = false
@@ -115,5 +126,15 @@ ns.OnInitialize(function()
 	frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 	frame:RegisterEvent("SPELL_UPDATE_COOLDOWN")
 	frame:RegisterEvent("BAG_UPDATE_COOLDOWN")
-	frame:SetScript("OnEvent", ScheduleRead)
+	frame:SetScript("OnEvent", function(_, event)
+		ScheduleRead()
+		if event == "PLAYER_ENTERING_WORLD" then
+			-- The client doesn't have cooldowns yet when this fires (seen in game, 8 Dec 2026: a
+			-- Salt Shaker on cooldown gave no reading at login), and no cooldown event follows
+			-- for one that is already running. So login is read again once the data has arrived.
+			for _, delay in ipairs(LOGIN_READS) do
+				C_Timer.After(delay, ns.Tracker.Read)
+			end
+		end
+	end)
 end)

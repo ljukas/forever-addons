@@ -11,6 +11,9 @@ ns.Reader = {}
 -- out. Every cooldown this addon is for runs a day or more.
 ns.Reader.MIN_DURATION = 600
 
+-- 2^32 milliseconds, the range of the client's cooldown start times.
+local WRAP_SECONDS = 4294967.296
+
 -- Plain numbers only: nil, secret and non-number values are refused. The secrecy check comes
 -- first, since a secret value can't be type-checked or compared.
 local function IsPlainNumber(value)
@@ -25,6 +28,13 @@ local function EndsAt(startTime, duration, now, serverNow)
 	end
 	if duration < ns.Reader.MIN_DURATION then
 		return nil
+	end
+	-- A cooldown that started before this session can't have a start on the session clock, which
+	-- begins at 0: the client hands it over as a 32-bit count of milliseconds that has wrapped
+	-- round, so it reads as far in the future (seen in game, 8 Dec 2026: start 4081605.382 with
+	-- GetTime() at 864.811). A start can never be later than now, so such a start is unwrapped.
+	if startTime > now then
+		startTime = startTime - WRAP_SECONDS
 	end
 	local endsAt = math.floor(serverNow + (startTime + duration - now) + 0.5)
 	if endsAt <= serverNow then

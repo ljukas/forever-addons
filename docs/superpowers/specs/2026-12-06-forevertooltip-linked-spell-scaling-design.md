@@ -104,3 +104,26 @@ nil is "no seal".
 ## In-game checks
 
 Recorded in the plan. None has been run.
+
+## After the first in-game run (6 December 2026)
+
+The run showed that the client's spell descriptions already include the player's spell power (Holy
+Light rank 3: 171-198 at 30 bonus healing, 179-206 at 41; the data's base is 150-177). The line as
+designed above, and as already in main, added the bonus a second time. Changed in this PR, for every
+spell and not just the linked ones:
+
+- A matched number is taken to hold the bonus: `+71.4% SP: 21 of 171-198 healing`. Talents are the
+  number over base plus bonus.
+- A matched number more than 1 below base plus bonus does not hold it (Seal of Fury's proc stays 9):
+  the bonus alone, without talents, `Proc +10% SP: +3`. With little spell power the two cases can't
+  be told apart, and the line says the number holds it.
+- Matching accepts a number from 0.8 × base to 1.6 × (base plus bonus), judged by closeness to base
+  plus bonus.
+- The low-level cut is gone, and with it the guess about a linked effect's level: the client's own
+  number uses the full coefficient for Holy Light rank 3. Whether the server cuts low ranks is
+  unchecked. `ns.SpellLinks[id].level` stays in the data, unused.
+
+Examples in the sections above that end in `+N = total` are from before this change.
+
+Open: Seal of Fury's Judgement number moves with something the data doesn't explain (42-47 at 30
+spell power, 45-50 at 41), so its line shows the bonus alone.

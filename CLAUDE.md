@@ -79,6 +79,13 @@ Confirmed in game (27 November 2026), druid casting Regrowth in combat:
   though the docs say `Nilable = false`. Never use a `castGUID` as "a cast is active" without
   checking it for `nil`.
 
+Confirmed in game (6 December 2026), paladin at level 20, out of combat:
+
+- `C_Spell.GetSpellDescription` numbers already include the player's spell power, with the client's
+  full coefficient even for spells learned below level 20: Holy Light rank 3 (data: 150-177) read
+  "171 to 198" at 30 bonus healing and "179 to 206" at 41 (0.714 per point). Not every number does:
+  Seal of Fury's proc stayed at 9.
+
 ## Looking up the API (do this before using any API you haven't verified)
 
 `scripts/setup.sh` fetches reference material into `.cache/` (gitignored; lint runs it if missing):

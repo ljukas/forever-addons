@@ -23,6 +23,7 @@ Reader.lua
 Tracker.lua
 Rows.lua
 List.lua
+EditMode.lua
 #@do-not-package@
 Dev\Probe.lua
 #@end-do-not-package@

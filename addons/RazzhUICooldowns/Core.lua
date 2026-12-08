@@ -41,6 +41,20 @@ ns.L = {
 	FORGET = "Forget %s",
 	SAMPLE_CHARACTER = "Character",
 	SAMPLE_COOLDOWN = "Cooldown",
+	EDIT_MODE = "Edit Mode",
+	EDIT_MODE_TOOLTIP = "Open Edit Mode to drag the cooldown list where you want it.",
+	ADD_COOLDOWN = "Add a cooldown",
+	KIND_SPELL = "Spell",
+	KIND_ITEM = "Item",
+	ADD = "Add",
+	LOOKING_UP = "Looking up the item...",
+	UNKNOWN_ID = "The game doesn't know that ID.",
+	ALREADY_TRACKED = "That cooldown is already tracked.",
+	NO_ADDED = "No cooldowns of your own added.",
+	ID_SPELL = "Spell %d",
+	ID_ITEM = "Item %d",
+	SHOW_HIDDEN = "Show hidden cooldowns",
+	SHOW_HIDDEN_TOOLTIP = "Show again every cooldown you hid from the list with its right-click menu.",
 }
 
 -- Modules register setup that needs RazzhUICooldownsDB. It runs in TOC order once the

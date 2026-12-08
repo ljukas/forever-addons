@@ -218,6 +218,20 @@ ns.OnInitialize(function()
 
 	appliedLayoutName = LEM:GetActiveLayoutName()
 	Apply(appliedLayoutName)
+
+	-- A character-specific layout applied before the Name-Surname key was there got the defaults
+	-- (Key is nil without it). By PLAYER_ENTERING_WORLD the key is there: apply the active layout
+	-- once more, and only then.
+	local enteringWorld = CreateFrame("Frame")
+	enteringWorld:RegisterEvent("PLAYER_ENTERING_WORLD")
+	enteringWorld:SetScript("OnEvent", function(self)
+		self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+		local layoutName = LEM:GetActiveLayoutName()
+		if layoutName then
+			appliedLayoutName = layoutName
+			Apply(layoutName)
+		end
+	end)
 	if LEM:IsInEditMode() then
 		ns.List.SetSample(true)
 	end

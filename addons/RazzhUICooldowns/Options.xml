@@ -14,7 +14,7 @@
 					<Anchor point="TOPLEFT" x="45" y="-6"/>
 				</Anchors>
 			</DropdownButton>
-			<EditBox parentKey="Input" inherits="InputBoxTemplate" autoFocus="false" numeric="true" letters="10">
+			<EditBox parentKey="Input" inherits="InputBoxTemplate" autoFocus="false" numeric="true" letters="9">
 				<Size x="100" y="20"/>
 				<Anchors>
 					<Anchor point="LEFT" relativeKey="$parent.Kind" relativePoint="RIGHT" x="18" y="0"/>

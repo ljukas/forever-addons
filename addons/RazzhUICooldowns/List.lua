@@ -30,6 +30,48 @@ ns.List.holder = holder
 
 local sampling = false -- Edit Mode is open
 local frames = {} -- row frames, reused; frames[i] draws the i-th row
+local needPassThrough = {} -- row frames created in combat, whose left clicks aren't passed on yet
+
+-- SetPassThroughButtons is a protected function: out of combat only. Left clicks then go to the
+-- world (targeting, camera) through the row; right clicks (the menu) and the hover stay with it.
+local function ApplyPassThrough(frame)
+	if InCombatLockdown() then
+		needPassThrough[frame] = true
+	else
+		needPassThrough[frame] = nil
+		frame:SetPassThroughButtons("LeftButton")
+	end
+end
+
+local passThroughEvents = CreateFrame("Frame")
+passThroughEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+passThroughEvents:SetScript("OnEvent", function()
+	for frame in pairs(needPassThrough) do
+		ApplyPassThrough(frame)
+	end
+end)
+
+-- The width of the widest time text, so the time column keeps its width between redraws and a list
+-- that is centred or right-placed doesn't shift every time a time gets shorter or longer.
+local timeMinWidth
+local function TimeMinWidth()
+	if not timeMinWidth then
+		local measure = holder:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		timeMinWidth = 0
+		for _, text in ipairs({
+			L.READY,
+			L.TIME_UNDER_MINUTE,
+			L.TIME_MINUTES:format(88),
+			L.TIME_HOURS:format(88, 88),
+			L.TIME_DAYS:format(88, 88),
+		}) do
+			measure:SetText(text)
+			timeMinWidth = math.max(timeMinWidth, measure:GetStringWidth())
+		end
+		measure:Hide()
+	end
+	return timeMinWidth
+end
 
 -- The colour a character is drawn in; HIGHLIGHT_FONT_COLOR while its class is unknown.
 local function ClassColor(class)
@@ -64,16 +106,20 @@ local function ShowMenu(frame)
 		return
 	end
 	local charKey, rowKey, character = row.charKey, row.rowKey, row.character
+	-- The character in play would get its rows back at the next read, so it can't be forgotten.
+	local canForget = charKey ~= ns.CharacterKey()
 	MenuUtil.CreateContextMenu(frame, function(_, rootDescription)
 		rootDescription:CreateTitle(row.name)
 		rootDescription:CreateButton(L.HIDE_FOR:format(character), function()
 			ns.db.hidden[ns.DB.HiddenKey(charKey, rowKey)] = true
 			ns.List.Refresh()
 		end)
-		rootDescription:CreateButton(L.FORGET:format(character), function()
-			ns.DB.Forget(charKey)
-			ns.List.Refresh()
-		end)
+		if canForget then
+			rootDescription:CreateButton(L.FORGET:format(character), function()
+				ns.DB.Forget(charKey)
+				ns.List.Refresh()
+			end)
+		end
 	end)
 end
 
@@ -82,6 +128,10 @@ local function CreateRowFrame()
 	local frame = CreateFrame("Button", nil, holder)
 	frame:SetHeight(ROW_HEIGHT)
 	frame:RegisterForClicks("RightButtonUp")
+	ApplyPassThrough(frame)
+	-- Blizzard's list rows (the Black Market's, say) light up like this on hover.
+	frame:SetHighlightTexture("Interface/QuestFrame/UI-QuestLogTitleHighlight", "ADD")
+	frame:GetHighlightTexture():SetAlpha(0.4)
 	frame.name = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	frame.character = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	frame.time = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
@@ -149,6 +199,7 @@ function ns.List.Refresh()
 
 	local characterX = nameWidth + COLUMN_GAP
 	local timeX = characterX + characterWidth + COLUMN_GAP
+	timeWidth = math.max(timeWidth, TimeMinWidth())
 	local width = timeX + timeWidth
 	for i = 1, #rows do
 		local frame = frames[i]
@@ -171,8 +222,13 @@ function ns.List.Refresh()
 		frames[i]:Hide()
 	end
 
+	-- The rows hang from the holder's top left corner and the holder is exactly as big as they are.
+	-- It is anchored by its saved point (SetLayout), so a change in size grows it away from that
+	-- point: a list placed by its bottom or right edge keeps that edge where it is.
 	if #rows > 0 then
 		holder:SetSize(math.max(width, 1), #rows * ROW_HEIGHT)
+	else
+		holder:SetSize(1, 1)
 	end
 	holder:SetShown(#rows > 0)
 

@@ -10,6 +10,8 @@ local L = ns.L
 local DEFAULTS = ns.List.DEFAULTS
 local holder = ns.List.holder
 
+local FONT_SIZE_MIN, FONT_SIZE_MAX = 8, 24
+
 local POINTS = {
 	CENTER = true,
 	TOP = true,
@@ -32,6 +34,9 @@ local VALID = {
 	end,
 	y = function(value)
 		return type(value) == "number"
+	end,
+	fontSize = function(value)
+		return type(value) == "number" and value >= FONT_SIZE_MIN and value <= FONT_SIZE_MAX
 	end,
 }
 
@@ -95,7 +100,7 @@ local function Save(layoutName, values)
 	for key, value in pairs(values) do
 		saved[key] = value
 	end
-	ns.log("SAVE", entryKey, saved.point, saved.x, saved.y)
+	ns.log("SAVE", entryKey, saved.point, saved.x, saved.y, saved.fontSize)
 end
 
 local function Apply(layoutName)
@@ -103,10 +108,11 @@ local function Apply(layoutName)
 		point = Get(layoutName, "point"),
 		x = Get(layoutName, "x"),
 		y = Get(layoutName, "y"),
+		fontSize = Get(layoutName, "fontSize"),
 	}
 	ns.List.SetLayout(layout)
 	if ns.dev.enabled then
-		local applied = strjoin(" ", tostring(layoutName), layout.point, layout.x, layout.y)
+		local applied = strjoin(" ", tostring(layoutName), layout.point, layout.x, layout.y, layout.fontSize)
 		ns.dev:LogChanged("apply", applied, "EDITMODE", "apply", applied)
 	end
 end
@@ -145,6 +151,26 @@ ns.OnInitialize(function()
 
 	local defaultPosition = { point = DEFAULTS.point, x = DEFAULTS.x, y = DEFAULTS.y }
 	LEM:AddFrame(holder, OnMoved, defaultPosition, L.TITLE)
+	LEM:AddFrameSettings(holder, {
+		{
+			-- Blizzard's own string (the chat window's Font Size menu), so it is translated.
+			name = _G["FONT_SIZE"] or L.FONT_SIZE,
+			kind = LEM.SettingType.Slider,
+			default = DEFAULTS.fontSize,
+			minValue = FONT_SIZE_MIN,
+			maxValue = FONT_SIZE_MAX,
+			valueStep = 1,
+			get = function(layoutName)
+				return Get(layoutName, "fontSize")
+			end,
+			set = function(layoutName, value)
+				-- The slider may hand over 13.999999; whole sizes are kept.
+				local size = Clamp(math.floor(value + 0.5), FONT_SIZE_MIN, FONT_SIZE_MAX)
+				Save(layoutName, { fontSize = size })
+				Apply(layoutName)
+			end,
+		},
+	})
 
 	LEM:RegisterCallback("enter", function()
 		ns.log("EDITMODE", "enter")

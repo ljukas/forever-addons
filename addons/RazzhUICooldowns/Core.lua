@@ -30,6 +30,7 @@ end
 -- enUS only for now. Plain ASCII: the client font may lack arrows and ellipses.
 ns.L = {
 	TITLE = "Profession Cooldowns",
+	FONT_SIZE = "Font Size",
 	READY = "Ready",
 	GROUP_TRANSMUTE = "Transmute",
 	TIME_UNDER_MINUTE = "<1m",

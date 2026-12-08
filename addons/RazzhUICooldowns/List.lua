@@ -13,10 +13,11 @@ ns.List.DEFAULTS = {
 	point = "TOPLEFT",
 	x = 200,
 	y = -200,
+	fontSize = 10, -- GameFontNormalSmall's own size
 }
 local DEFAULTS = ns.List.DEFAULTS
 
-local ROW_HEIGHT = 14
+local ROW_PADDING = 4 -- a row is this much taller than its text
 local COLUMN_GAP = 10
 local REFRESH_SECONDS = 30
 
@@ -31,6 +32,16 @@ ns.List.holder = holder
 local sampling = false -- Edit Mode is open
 local frames = {} -- row frames, reused; frames[i] draws the i-th row
 local needPassThrough = {} -- row frames created in combat, whose left clicks aren't passed on yet
+local fontSize = DEFAULTS.fontSize -- the active layout's, see SetLayout
+
+-- The list has no backdrop, so its text stands on the game world: an outline and a solid shadow
+-- keep it readable on any ground. The face stays the template's, so a replaced UI font applies.
+local function ApplyFont(fontString)
+	local face = GameFontNormalSmall:GetFont()
+	fontString:SetFont(face, fontSize, "OUTLINE")
+	fontString:SetShadowColor(0, 0, 0, 1)
+	fontString:SetShadowOffset(1, -1)
+end
 
 -- SetPassThroughButtons is a protected function: out of combat only. Left clicks then go to the
 -- world (targeting, camera) through the row; right clicks (the menu) and the hover stay with it.
@@ -53,10 +64,16 @@ end)
 
 -- The width of the widest time text, so the time column keeps its width between redraws and a list
 -- that is centred or right-placed doesn't shift every time a time gets shorter or longer.
+-- Measured again after the font size changes (SetLayout clears it).
 local timeMinWidth
+local measure
 local function TimeMinWidth()
 	if not timeMinWidth then
-		local measure = holder:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		if not measure then
+			measure = holder:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			measure:Hide()
+		end
+		ApplyFont(measure)
 		timeMinWidth = 0
 		for _, text in ipairs({
 			L.READY,
@@ -68,7 +85,6 @@ local function TimeMinWidth()
 			measure:SetText(text)
 			timeMinWidth = math.max(timeMinWidth, measure:GetStringWidth())
 		end
-		measure:Hide()
 	end
 	return timeMinWidth
 end
@@ -126,7 +142,6 @@ end
 local function CreateRowFrame()
 	-- A button for the right click; left clicks do nothing.
 	local frame = CreateFrame("Button", nil, holder)
-	frame:SetHeight(ROW_HEIGHT)
 	frame:RegisterForClicks("RightButtonUp")
 	ApplyPassThrough(frame)
 	-- Blizzard's list rows (the Black Market's, say) light up like this on hover.
@@ -137,6 +152,7 @@ local function CreateRowFrame()
 	frame.time = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	for _, text in ipairs({ frame.name, frame.character, frame.time }) do
 		text:SetJustifyH("LEFT")
+		ApplyFont(text)
 	end
 	frame:SetScript("OnEnter", ShowTooltip)
 	frame:SetScript("OnLeave", function(self)
@@ -201,11 +217,12 @@ function ns.List.Refresh()
 	local timeX = characterX + characterWidth + COLUMN_GAP
 	timeWidth = math.max(timeWidth, TimeMinWidth())
 	local width = timeX + timeWidth
+	local rowHeight = fontSize + ROW_PADDING
 	for i = 1, #rows do
 		local frame = frames[i]
 		frame:ClearAllPoints()
-		frame:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -(i - 1) * ROW_HEIGHT)
-		frame:SetWidth(width)
+		frame:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -(i - 1) * rowHeight)
+		frame:SetSize(width, rowHeight)
 		frame.name:ClearAllPoints()
 		frame.name:SetPoint("LEFT", frame, "LEFT", 0, 0)
 		frame.character:ClearAllPoints()
@@ -226,7 +243,7 @@ function ns.List.Refresh()
 	-- It is anchored by its saved point (SetLayout), so a change in size grows it away from that
 	-- point: a list placed by its bottom or right edge keeps that edge where it is.
 	if #rows > 0 then
-		holder:SetSize(math.max(width, 1), #rows * ROW_HEIGHT)
+		holder:SetSize(math.max(width, 1), #rows * rowHeight)
 	else
 		holder:SetSize(1, 1)
 	end
@@ -237,10 +254,20 @@ function ns.List.Refresh()
 	end
 end
 
--- Places the list for an Edit Mode layout: { point, x, y }.
+-- Places and sizes the list for an Edit Mode layout: { point, x, y, fontSize }.
 function ns.List.SetLayout(layout)
 	holder:ClearAllPoints()
 	holder:SetPoint(layout.point, UIParent, layout.point, layout.x, layout.y)
+	if layout.fontSize ~= fontSize then
+		fontSize = layout.fontSize
+		timeMinWidth = nil
+		for _, frame in ipairs(frames) do
+			ApplyFont(frame.name)
+			ApplyFont(frame.character)
+			ApplyFont(frame.time)
+		end
+		ns.List.Refresh()
+	end
 end
 
 -- While sampling (Edit Mode open) the box always shows, with a sample when there are no real rows.

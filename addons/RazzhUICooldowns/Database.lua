@@ -14,8 +14,8 @@ local ADDON_NAME, ns = ...
 --                translated string.
 --   hidden     = { ["Name-Surname|rowKey"] = true }, rows the user removed from the list. Built
 --                only by ns.DB.HiddenKey; a name can't hold "|", so the first "|" splits it.
---   frame      = { [layoutKey] = { point = string, x = number, y = number } }, owned by
---                EditMode.lua. layoutKey is the Edit Mode layout's name; for a character-specific
+--   frame      = { [layoutKey] = { point = string, x = number, y = number, fontSize = number } },
+--                owned by EditMode.lua; a missing or invalid field reads as its default. layoutKey is the Edit Mode layout's name; for a character-specific
 --                layout it is "<layout name> @ <Name-Surname>", since characters can each have a
 --                layout of the same name. The preset layouts are shared by every character.
 -- Nothing is stored for the current character while its surname is missing or secret.

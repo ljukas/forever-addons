@@ -31,6 +31,15 @@ ns.L = {
 	TITLE = "Profession Cooldowns",
 	READY = "Ready",
 	GROUP_TRANSMUTE = "Transmute",
+	TIME_UNDER_MINUTE = "<1m",
+	TIME_MINUTES = "%dm",
+	TIME_HOURS = "%dh %dm",
+	TIME_DAYS = "%dd %dh",
+	READY_AT = "Ready at %s",
+	HIDE_FOR = "Hide for %s",
+	FORGET = "Forget %s",
+	SAMPLE_CHARACTER = "Character",
+	SAMPLE_COOLDOWN = "Cooldown",
 }
 
 -- Modules register setup that needs RazzhUICooldownsDB. It runs in TOC order once the

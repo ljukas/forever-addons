@@ -21,6 +21,7 @@ Database.lua
 Data.lua
 Reader.lua
 Tracker.lua
+Rows.lua
 #@do-not-package@
 Dev\Probe.lua
 #@end-do-not-package@

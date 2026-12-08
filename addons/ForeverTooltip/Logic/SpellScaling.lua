@@ -3,44 +3,34 @@ local _, ns = ...
 -- The maths behind the spell scaling line (SpellLine.lua), kept apart from the game so it can be
 -- read and checked on its own. Spells and effects are entries of Data/SpellCoefficients.lua.
 --
--- What a stat adds to a cast, the way Vanilla-era servers work it out:
+-- What a stat adds to a cast:
 --   bonus = talents × coefficient × stat × ticks
--- where talents is how much the tooltip's own (talented) number exceeds the data's base points, and
--- the coefficient is cut for spells learned below level 20.
+--
+-- On this client a spell's description already holds that bonus (seen in game, 6 December 2026: Holy
+-- Light rank 3 read "171 to 198" at 30 bonus healing and "179 to 206" at 41, the data's 150-177 plus
+-- 0.714 per point). So the line says how much of the description's number is the stat's, and talents
+-- is how much that number exceeds the data's base points plus the bonus.
+--
+-- The client uses the coefficient as it is, also for spells learned below level 20, so no low-level
+-- cut is applied here. Whether the server cuts those is not checked.
 ns.SpellScaling = {}
 
 local L = ns.L
 
 local PHYSICAL, HOLY = 1, 2 -- school masks
--- Spells learned below this level get a smaller spell power coefficient...
-local LOW_LEVEL = 20
--- ...by this much per level below it.
-local LOW_LEVEL_PENALTY = 0.0375
 -- A description number belongs to an effect when it's within this ratio of the effect's untalented
--- value: talents raise it (Rake's +10%), and rounding moves small numbers.
+-- value (without the stat's bonus at the low end, with it at the high end): talents raise it (Rake's
+-- +10%), and rounding moves small numbers.
 local MIN_RATIO, MAX_RATIO = 0.8, 1.6
 -- What follows a number that is not an amount: "9 sec", "2 min", "40%", "30 yards" (enUS).
 local UNITS = { "^%s*%%", "^%s*sec", "^%s*min", "^%s*hour", "^%s*hr", "^%s*yard", "^%s*yd" }
 
--- The spell power coefficient of effect: the client's, after the low-level cut; 0 for physical spells.
--- A spell level of 0 means the data has no level for the spell, so it gets no cut.
---
--- minLevel (optional) is the level of the spell that owns this one (Data/SpellLinks.lua): a seal's
--- proc sits at level 1 in the data whatever rank of the seal casts it, so the cut goes by the higher
--- of the two. Not checked against the server yet.
-function ns.SpellScaling.Coefficient(spell, effect, minLevel)
+-- The spell power coefficient of effect: the client's; 0 for physical spells.
+function ns.SpellScaling.Coefficient(spell, effect)
 	if spell.school == PHYSICAL then
 		return 0
 	end
-	local coefficient = effect.sp
-	local level = spell.level
-	if level > 0 and minLevel and minLevel > level then
-		level = minLevel
-	end
-	if level > 0 and level < LOW_LEVEL then
-		coefficient = coefficient * math.max(0, 1 - (LOW_LEVEL - level) * LOW_LEVEL_PENALTY)
-	end
-	return coefficient
+	return effect.sp
 end
 
 -- The attack power coefficient of effect, 0 unless it has been measured (Data/APCoefficients.lua).
@@ -119,8 +109,11 @@ local function ReadNumbers(description)
 	return numbers
 end
 
--- For each effect in expected ({ value = its ExpectedBase, range = whether its amount varies }), the
--- description amount that is its talented value: { low, high }, or false when none fits.
+-- For each effect in expected ({ value = its ExpectedBase, withStat = value plus what the player's
+-- stat adds (optional), range = whether its amount varies }), the description amount that is its
+-- talented value: { low, high }, or false when none fits. An amount fits from value at the low end to
+-- withStat at the high end, since a description may or may not hold the stat's bonus; closeness is
+-- judged against withStat, which is what the client's descriptions were seen to hold.
 --
 -- A varying effect takes a range first and a fixed one a single number, then the closest ratio wins,
 -- and each amount goes to one effect only. Shape comes first because a talent lifts every number of
@@ -131,13 +124,14 @@ function ns.SpellScaling.FindTooltipNumbers(description, expected)
 	local candidates = {}
 	for effectIndex, effect in ipairs(expected) do
 		for numberIndex, number in ipairs(numbers) do
-			local ratio = effect.value > 0 and (number.low + number.high) / 2 / effect.value or 0
-			if ratio >= MIN_RATIO and ratio <= MAX_RATIO then
+			local middle = (number.low + number.high) / 2
+			local withStat = effect.withStat or effect.value
+			if effect.value > 0 and middle >= effect.value * MIN_RATIO and middle <= withStat * MAX_RATIO then
 				table.insert(candidates, {
 					effect = effectIndex,
 					number = numberIndex,
 					shape = (number.low ~= number.high) == effect.range,
-					score = math.abs(ratio - 1),
+					score = math.abs(middle / withStat - 1),
 				})
 			end
 		end
@@ -191,10 +185,11 @@ local function FormatPercent(coefficient)
 	return text .. "%"
 end
 
--- The line's text: the coefficient (per tick, with the tick count, for a periodic effect), then what
--- it adds over the whole cast when bonus is given, then the resulting total (a range when totalHigh
--- differs) when total is given. attackPower labels the coefficient AP instead of SP. label (optional)
--- is a link's label, for the prefix: "Judgement +42.9% SP".
+-- The line's text: the coefficient (per tick, with the tick count, for a periodic effect), then the
+-- stat's bonus over the whole cast when bonus is given. With total (the description's amount, a range
+-- when totalHigh differs) the bonus is part of it: "+71.4% SP: 21 of 171-198 healing". Without, the
+-- description doesn't hold it: "+10% SP: +3". attackPower labels the coefficient AP instead of SP.
+-- label (optional) is a link's label, for the prefix: "Judgement +42.9% SP".
 function ns.SpellScaling.FormatLine(kind, coefficient, ticks, bonus, total, totalHigh, attackPower, label)
 	local text = (attackPower and L.SCALING_AP or L.SCALING_SP):format(FormatPercent(coefficient))
 	text = (label and LABEL[label] or "") .. text
@@ -204,15 +199,14 @@ function ns.SpellScaling.FormatLine(kind, coefficient, ticks, bonus, total, tota
 	if not bonus then
 		return text
 	end
-	text = text .. L.SCALING_BONUS:format(bonus)
 	if not total then
-		return text
+		return text .. L.SCALING_BONUS:format(bonus)
 	end
 	local amount = tostring(total)
 	if totalHigh and totalHigh ~= total then
 		amount = L.SCALING_RANGE:format(total, totalHigh)
 	end
-	return text .. L.SCALING_TOTAL:format(amount, KIND[kind])
+	return text .. L.SCALING_SHARE:format(bonus, amount, KIND[kind])
 end
 
 -- Weapon damage spells (Data/WeaponSpells.lua): "Claw the enemy for 154% normal damage plus 41".

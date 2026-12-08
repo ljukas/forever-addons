@@ -213,6 +213,20 @@ each known transmute, to confirm the spell API sees recipe cooldowns.
 7. Look: column alignment, colours, Edit Mode drag and remembered place, the row menu, the options
    list.
 
+## Found in game (8 December 2026)
+
+- **Cooldown starts wrap.** A cooldown that began before the client started has no place on the
+  session clock, and the client reports its start as a 32-bit millisecond count that has wrapped
+  round: a Salt Shaker read `startTime` 4081605.382 with `GetTime()` at 864.8. Since a start can
+  never be later than now, the Reader subtracts 4294967.296 (2^32 ms) from such a start. The
+  result, 11h 26m left, matched the item's tooltip (11h 25m).
+- **No cooldown data at `PLAYER_ENTERING_WORLD`.** The read at login found nothing and no event
+  follows for a cooldown that is already running, so the Tracker reads again 3, 10 and 30 seconds
+  after it. The read at 3 s found the Salt Shaker.
+- All fourteen built-in IDs resolve to the expected names. `C_Container.GetItemCooldown`'s
+  `enable` is a number (1); `C_Item.GetItemCooldown`'s is a boolean.
+- Still not run: a recipe cooldown (in-game check 1), on an alchemist or tailor.
+
 ## Left to the builder
 
 Column widths and row spacing, the exact wording of menu entries and option labels, how reads are

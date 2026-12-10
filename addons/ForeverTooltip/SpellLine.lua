@@ -206,7 +206,7 @@ end
 -- client rounds its numbers.
 local ROUNDING = 1
 
--- The line for one row. stat nil, or a bare effect: coefficient only.
+-- The line for one row. stat nil, a bare effect, or a bonus of 0: coefficient only.
 --
 -- number found and at least its value with spell power: the description holds the bonus, so the line
 -- gives it as part of that number. number found but lower (Seal of Fury's proc stays 9 whatever the
@@ -230,6 +230,10 @@ local function FormatRow(entry, row, stat, expected, number)
 			end
 		end
 		bonus = SpellScaling.Bonus(row.coefficient, stat, ticks, talents)
+		-- Nothing added (no spell power yet): "0 of 150-177" would only repeat the tooltip.
+		if bonus == 0 then
+			bonus, low, high = nil, nil, nil
+		end
 	end
 	return SpellScaling.FormatLine(effect.kind, row.coefficient, ticks, bonus, low, high, row.attackPower, entry.label)
 end

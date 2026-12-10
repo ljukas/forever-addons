@@ -128,15 +128,18 @@ Extra in-game checks:
 
 ## After the first in-game run (10 December 2026)
 
-The first run showed that the client's description numbers already hold the player's spell power,
-at the full coefficient whatever the spell's level (spec: "After the first in-game run"). What
-changed against the tasks above:
+The first run showed that the client's description numbers can already hold the player's spell
+power (spec: "After the first in-game run"). What was seen, on a level 20 paladin: Holy Light
+rank 3, a spell learned below level 20, moved by its full coefficient (0.714 per point), and
+Exorcism and Flash of Light by theirs. Not every number does: Seal of Fury's proc stayed at 9. No
+other class, and no other spell learned below level 20, was checked. What changed against the tasks
+above:
 
 - `ns.SpellScaling.Coefficient(spell, effect)` returns the full coefficient: no `minLevel`, no
   low-level cut. Entries are `{ spell, effect, label }`.
 - The line never ends in `= total`. A matched number that holds the bonus reads
   `+71.4% SP: 21 of 171-198 healing`; a matched number that does not reads `Proc +10% SP: +3`; an
-  unmatched linked effect, a `bare` effect and secret stats show the coefficient only.
+  unmatched linked effect, a `bare` effect, secret stats and a bonus of 0 show the coefficient only.
 
 These checks replace the first table. All were read from the devlog at 41 spell power:
 

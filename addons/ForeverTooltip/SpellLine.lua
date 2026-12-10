@@ -1,9 +1,15 @@
 local _, ns = ...
 
 -- Adds the spell scaling line to tooltips of the player's own damage, healing and absorb spells: the
--- spell power (or attack power) coefficient, what the player's stat adds and the resulting total,
--- e.g. "+57.1% SP: +34 = 86-92 damage". The maths is in Logic/SpellScaling.lua, the coefficients in
--- Data/.
+-- spell power (or attack power) coefficient and how much of the tooltip's number is the player's stat
+-- (the client's descriptions already hold it), e.g. "+71.4% SP: 21 of 171-198 healing". Where the
+-- description's number is too low to hold it (Seal of Fury's proc), the line gives the bonus alone:
+-- "Proc +10% SP: +3". The maths is in Logic/SpellScaling.lua, the coefficients in Data/.
+--
+-- A spell whose numbers live in another spell (a seal's proc and Judgement, Holy Shock's damage and
+-- heal) gets the lines of those spells, from Data/SpellLinks.lua: "Judgement +42.9% SP: 12 of 56-61
+-- damage". Judgement shows the Judgement line of the seal that is up. An effect whose amount the data
+-- can't give (bare: Seal of Righteousness, Holy Strike) shows its coefficient only.
 --
 -- Melee spells that deal weapon damage (Data/WeaponSpells.lua) get a line with the resulting range
 -- instead, worked out from the white damage the character sheet shows:
@@ -18,7 +24,8 @@ local _, ns = ...
 -- (ItemRefTooltip) and not spells appended to another tooltip, such as a talent's.
 --
 -- Secret values: when stats are secret (C_Secrets.ShouldUnitStatsBeSecret, or a stat reads secret),
--- the line shows only the coefficient. Nothing here compares or calculates with a secret value.
+-- the line shows only the coefficient. Secret auras: Judgement gets no line. Nothing here compares or
+-- calculates with a secret value.
 
 local SpellScaling = ns.SpellScaling
 
@@ -81,62 +88,154 @@ local function GetDescription(spellID)
 	return description
 end
 
--- One row per effect and stat it scales with: { effect, effectNumber, coefficient, attackPower }.
-local function GetScaledEffects(spellID, spell)
-	local rows = {}
-	for effectNumber, effect in ipairs(spell.effects) do
-		local spellPower = SpellScaling.Coefficient(spell, effect)
-		if spellPower > 0 then
-			table.insert(rows, { effect = effect, effectNumber = effectNumber, coefficient = spellPower })
+-- Judgement has no numbers of its own: they are those of the seal the player has up.
+local JUDGEMENT = 20271
+
+-- The spells with a Judgement link (the seals), in ID order.
+local seals = {}
+for sealID, links in pairs(ns.SpellLinks) do
+	for _, link in ipairs(links) do
+		if link.label == "judgement" then
+			table.insert(seals, sealID)
+			break
 		end
-		local attackPower = SpellScaling.APCoefficient(spellID, effect)
+	end
+end
+table.sort(seals)
+
+-- The seal the player has up, or nil: none, or the player's auras are secret.
+local function GetActiveSeal()
+	for _, sealID in ipairs(seals) do
+		local aura = C_UnitAuras.GetPlayerAuraBySpellID(sealID)
+		-- issecretvalue first: a secret value must not be compared, not even with nil.
+		if not issecretvalue(aura) and aura then
+			return sealID
+		end
+	end
+	return nil
+end
+
+-- The effects the tooltip of spellID gets a line for: { spellID, spell, effect, label, linked } each,
+-- the spell's own first, then those of its linked spells (Data/SpellLinks.lua) with the link's
+-- label. Also returns the spell whose description holds their numbers:
+-- spellID, or for Judgement the seal that is up.
+local function GetEntries(spellID)
+	local entries = {}
+	local function Add(id, label)
+		local spell = ns.SpellCoefficients[id]
+		if not spell then
+			return
+		end
+		for _, effect in ipairs(spell.effects) do
+			table.insert(entries, {
+				spellID = id,
+				spell = spell,
+				effect = effect,
+				label = label,
+				linked = id ~= spellID,
+			})
+		end
+	end
+
+	if spellID == JUDGEMENT then
+		local sealID = GetActiveSeal()
+		if not sealID then
+			return entries, spellID
+		end
+		local links = ns.SpellLinks[sealID]
+		for _, link in ipairs(links) do
+			if link.label == "judgement" then
+				-- No label: on Judgement's own tooltip the line needs no "Judgement" in front.
+				Add(link.spell, nil)
+			end
+		end
+		return entries, sealID
+	end
+
+	Add(spellID, nil)
+	local links = ns.SpellLinks[spellID]
+	if links then
+		for _, link in ipairs(links) do
+			Add(link.spell, link.label)
+		end
+	end
+	return entries, spellID
+end
+
+-- One row per entry and stat it scales with: { entry = its index, coefficient, attackPower }.
+local function GetRows(entries)
+	local rows = {}
+	for index, entry in ipairs(entries) do
+		local spellPower = SpellScaling.Coefficient(entry.spell, entry.effect)
+		if spellPower > 0 then
+			table.insert(rows, { entry = index, coefficient = spellPower })
+		end
+		local attackPower = SpellScaling.APCoefficient(entry.spellID, entry.effect)
 		if attackPower > 0 then
-			table.insert(
-				rows,
-				{ effect = effect, effectNumber = effectNumber, coefficient = attackPower, attackPower = true }
-			)
+			table.insert(rows, { entry = index, coefficient = attackPower, attackPower = true })
 		end
 	end
 	return rows
 end
 
--- What the description should hold for each effect, for FindTooltipNumbers. An effect with variance
--- is written as a range. A secret level leaves nothing to match (value 0).
-local function GetExpected(spell, level)
+-- What the description should hold for each entry, for FindTooltipNumbers: value without the
+-- player's spell power, withStat with it. An effect with variance is written as a range. A secret
+-- level leaves nothing to match (value 0), and so does a bare effect: its base points are not an
+-- amount the description shows. A secret spell power leaves withStat at value.
+local function GetExpected(entries, level)
 	local expected = {}
-	for effectNumber, effect in ipairs(spell.effects) do
-		expected[effectNumber] = {
-			value = level and SpellScaling.ExpectedBase(spell, effect, level) or 0,
+	for index, entry in ipairs(entries) do
+		local effect = entry.effect
+		local value = level and not effect.bare and SpellScaling.ExpectedBase(entry.spell, effect, level) or 0
+		local withStat = value
+		local power = GetSpellPower(entry.spell, effect)
+		if power ~= nil then
+			local coefficient = SpellScaling.Coefficient(entry.spell, effect)
+			withStat = value + coefficient * power * SpellScaling.Ticks(entry.spell, effect)
+		end
+		expected[index] = {
+			value = value,
+			withStat = withStat,
 			range = effect.variance > 0 and not effect.periodic,
 		}
 	end
 	return expected
 end
 
--- The line for one row. stat nil: coefficient only. number false: the bonus without talents, no total.
-local function FormatRow(spell, row, stat, expected, number)
-	local effect = row.effect
-	local ticks = SpellScaling.Ticks(spell, effect)
-	if stat == nil then
-		return SpellScaling.FormatLine(effect.kind, row.coefficient, ticks, nil, nil, nil, row.attackPower)
+-- How far below its value with spell power a description's number may be and still hold it: the
+-- client rounds its numbers.
+local ROUNDING = 1
+
+-- The line for one row. stat nil, a bare effect, or a bonus of 0: coefficient only.
+--
+-- number found and at least its value with spell power: the description holds the bonus, so the line
+-- gives it as part of that number. number found but lower (Seal of Fury's proc stays 9 whatever the
+-- spell power): the bonus alone, without talents, which can't be read from such a number. With little spell power the two can't be told apart, and the line
+-- then says the number holds it, as it does for every spell of its own checked in game.
+--
+-- number false: the bonus without talents; for a linked spell's effect the coefficient only, because
+-- without its number in the description nothing says the coefficient is for the whole cast
+-- (Consecration's is for one tick of a count the data doesn't give).
+local function FormatRow(entry, row, stat, expected, number)
+	local effect = entry.effect
+	local ticks = SpellScaling.Ticks(entry.spell, effect)
+	local bonus, low, high
+	if stat ~= nil and not effect.bare and (number or not entry.linked) then
+		local talents = 1
+		if number and expected.value > 0 then
+			local middle = (number.low + number.high) / 2
+			if not row.attackPower and middle >= expected.withStat - ROUNDING then
+				talents = middle / expected.withStat
+				low, high = number.low, number.high
+			end
+		end
+		bonus = SpellScaling.Bonus(row.coefficient, stat, ticks, talents)
+		-- Nothing added (no spell power yet): "0 of 150-177" would only repeat the tooltip.
+		if bonus == 0 then
+			bonus, low, high = nil, nil, nil
+		end
 	end
-	local talents = 1
-	if number and expected.value > 0 then
-		talents = (number.low + number.high) / 2 / expected.value
-	end
-	local bonus = SpellScaling.Bonus(row.coefficient, stat, ticks, talents)
-	if not number then
-		return SpellScaling.FormatLine(effect.kind, row.coefficient, ticks, bonus, nil, nil, row.attackPower)
-	end
-	return SpellScaling.FormatLine(
-		effect.kind,
-		row.coefficient,
-		ticks,
-		bonus,
-		number.low + bonus,
-		number.high + bonus,
-		row.attackPower
-	)
+	return SpellScaling.FormatLine(effect.kind, row.coefficient, ticks, bonus, low, high, row.attackPower, entry.label)
 end
 
 -- The weapon damage line for spellID, or nil: when the spell isn't one, the white damage reads secret,
@@ -191,11 +290,13 @@ local function AddScalingLines(tooltip, data)
 		GameTooltip_AddColoredLine(tooltip, weaponLine, GREEN_FONT_COLOR)
 		ns.dev:LogChanged("weapon" .. spellID, weaponLine, "SPELLSCALE", spellID, weaponLine)
 	end
-	local spell = ns.SpellCoefficients[spellID]
-	if not spell then
-		return
+	local entries, describedBy = GetEntries(spellID)
+	if ns.dev.enabled and spellID == JUDGEMENT then
+		-- Which seal Judgement's line came from, or that there was none (describedBy is then Judgement).
+		local seal = describedBy ~= spellID and describedBy or "none"
+		ns.dev:LogChanged("judgement", seal, "SPELLSCALE", "judgement seal", seal)
 	end
-	local rows = GetScaledEffects(spellID, spell)
+	local rows = GetRows(entries)
 	if #rows == 0 then
 		return
 	end
@@ -206,21 +307,22 @@ local function AddScalingLines(tooltip, data)
 	-- With secret stats only the coefficient shows, so there is nothing to match.
 	local expected, found = {}, {}
 	if not statsSecret then
-		expected = GetExpected(spell, GetPlayerLevel())
-		found = SpellScaling.FindTooltipNumbers(GetDescription(spellID), expected)
+		expected = GetExpected(entries, GetPlayerLevel())
+		found = SpellScaling.FindTooltipNumbers(GetDescription(describedBy), expected)
 	end
 
 	local lines = {}
 	for _, row in ipairs(rows) do
+		local entry = entries[row.entry]
 		local stat
 		if not statsSecret then
 			if row.attackPower then
 				stat = GetAttackPower()
 			else
-				stat = GetSpellPower(spell, row.effect)
+				stat = GetSpellPower(entry.spell, entry.effect)
 			end
 		end
-		local line = FormatRow(spell, row, stat, expected[row.effectNumber], found[row.effectNumber] or false)
+		local line = FormatRow(entry, row, stat, expected[row.entry], found[row.entry] or false)
 		GameTooltip_AddColoredLine(tooltip, line, GREEN_FONT_COLOR)
 		if ns.dev.enabled then
 			-- The stat is not secret here: FormatRow just did arithmetic with it, or it is nil.

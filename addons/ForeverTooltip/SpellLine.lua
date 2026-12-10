@@ -287,7 +287,7 @@ local function AddScalingLines(tooltip, data)
 		ns.dev:LogChanged("weapon" .. spellID, weaponLine, "SPELLSCALE", spellID, weaponLine)
 	end
 	local entries, describedBy = GetEntries(spellID)
-	if spellID == JUDGEMENT then
+	if ns.dev.enabled and spellID == JUDGEMENT then
 		-- Which seal Judgement's line came from, or that there was none (describedBy is then Judgement).
 		local seal = describedBy ~= spellID and describedBy or "none"
 		ns.dev:LogChanged("judgement", seal, "SPELLSCALE", "judgement seal", seal)

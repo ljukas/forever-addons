@@ -25,12 +25,17 @@
 3. A spell that is both in `SpellCoefficients` and has links showing the same effect twice.
 4. Judgement hovered with no seal, or with auras secret in combat: no line and no error.
 5. The low-level cut of a linked effect (higher of the two levels): unverified against the server.
+   (Superseded: the cut was removed, see "After the first in-game run".)
 
 ## Step reviewers
 
 Core four, plus the **shell reviewer** (`scripts/spell-data.sh`).
 
 ## In-game checks (none run yet)
+
+> Superseded by the table under "After the first in-game run (10 December 2026)" at the end: the
+> line no longer has a `= total` form and the coefficient is no longer cut for low-level spells.
+> The table below is the plan as first written.
 
 All log under `SPELLSCALE` (`scripts/devlog.sh --tag SPELLSCALE`), which prints the spell ID and its lines.
 
@@ -64,6 +69,10 @@ All log under `SPELLSCALE` (`scripts/devlog.sh --tag SPELLSCALE`), which prints 
 
 ### Task 2: Pure helpers
 
+> Superseded in part: `Coefficient` lost its `minLevel` argument and the low-level cut, so the
+> "check by reading" step below no longer holds (Wrath rank 1 now gives its full coefficient). See
+> "After the first in-game run".
+
 **Files:** Modify `addons/ForeverTooltip/Logic/SpellScaling.lua`, `addons/ForeverTooltip/Core.lua` (strings).
 
 **Interfaces — produces:**
@@ -75,6 +84,8 @@ All log under `SPELLSCALE` (`scripts/devlog.sh --tag SPELLSCALE`), which prints 
 - [ ] `scripts/lint.sh`, commit `feat(forevertooltip): label linked scaling lines`.
 
 ### Task 3: Linked rows, Judgement
+
+> Superseded in part: entries have no `minLevel`. See "After the first in-game run".
 
 **Files:** Modify `addons/ForeverTooltip/SpellLine.lua`, `addons/ForeverTooltip/CHANGELOG.md`.
 
@@ -114,3 +125,28 @@ Extra in-game checks:
 | Which Seal of Righteousness rank 1 the paladin has (20154 or 21084) | 21084: Judgement works with it up. 20154 has no Judgement link in the data, so Judgement shows nothing |
 | Hover Consecration | `+4.2% SP` only |
 | Hover Judgement with no seal | `SPELLSCALE judgement seal none` |
+
+## After the first in-game run (10 December 2026)
+
+The first run showed that the client's description numbers already hold the player's spell power,
+at the full coefficient whatever the spell's level (spec: "After the first in-game run"). What
+changed against the tasks above:
+
+- `ns.SpellScaling.Coefficient(spell, effect)` returns the full coefficient: no `minLevel`, no
+  low-level cut. Entries are `{ spell, effect, label }`.
+- The line never ends in `= total`. A matched number that holds the bonus reads
+  `+71.4% SP: 21 of 171-198 healing`; a matched number that does not reads `Proc +10% SP: +3`; an
+  unmatched linked effect, a `bare` effect and secret stats show the coefficient only.
+
+These checks replace the first table. All were read from the devlog at 41 spell power:
+
+| Check | Expect |
+| --- | --- |
+| Hover Holy Light rank 3 (647) | `+71.4% SP: 29 of 179-206 healing` |
+| Hover Exorcism (879), Flash of Light (19750) | `17 of 92-103 damage`, `17 of 61-68 healing` |
+| Hover Seal of Fury rank 2 (1311656) | `Proc +10% SP: +4` and `Judgement +42.9% SP: +17` |
+| Hover Seal of Righteousness rank 3 (20288) | `+10% SP` and `Judgement +42.9% SP: 17 of 63-68 damage` |
+| Hover Holy Strike (1866), Consecration (26573) | `+42.9% SP`; `+4.2% SP: +1` |
+
+Still unchecked: Judgement hovered with a seal up after this change, and whether the server cuts
+the bonus of low-level spells where the client's description does not.

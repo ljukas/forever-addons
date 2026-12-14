@@ -17,6 +17,7 @@ Core.lua
 Data/SpellCoefficients.lua
 Data/APCoefficients.lua
 Data/WeaponSpells.lua
+Data/SpellLinks.lua
 Database.lua
 Logic/LevelLine.lua
 Logic/FactionLine.lua

@@ -13,6 +13,7 @@ local LINES = {
 	"On an action bar: put a macro with these two lines on a bar slot.",
 	"#showtooltip Bear Form",
 	"/click RazzhUIPowershiftBear",
+	"With Dire Bear Form learned, the first line is #showtooltip Dire Bear Form.",
 	"That slot's key then powershifts. For Cat Form: RazzhUIPowershiftCat.",
 	"Clicking the slot with the mouse only casts the form, as its own button does.",
 	"Or bind a key under Options > Keybindings > AddOns > RazzhUI Powershift.",
